@@ -15,6 +15,7 @@
 #include <QStandardPaths>
 #include <QTimer>
 
+#include <cstring>
 #include <ctime>
 #include <sys/time.h>
 #include <unistd.h>
@@ -23,6 +24,47 @@ Q_LOGGING_CATEGORY(lcDial, "dial")
 
 static const char *kReadyMarker = "/run/meticulous-dial-ready";
 static const char *kHomeReadyMarker = "/run/meticulous-dial-home-ready";
+
+namespace {
+
+// Qt may resend a request if the peer closes before replying. A sequential, unbuffered upload that
+// refuses to rewind lets Qt fail the request before a second send.
+class NonReplayableUpload final : public QIODevice
+{
+public:
+    explicit NonReplayableUpload(const QByteArray &data) : m_data(data) { open(ReadOnly | Unbuffered); }
+    bool isSequential() const override { return true; }
+    bool reset() override { return false; }
+    qint64 bytesAvailable() const override { return m_data.size() - m_offset + QIODevice::bytesAvailable(); }
+
+protected:
+    qint64 readData(char *data, qint64 maxSize) override
+    {
+        if (m_offset == m_data.size())
+            return -1;
+        const qint64 size = qMin<qint64>(maxSize, m_data.size() - m_offset);
+        std::memcpy(data, m_data.constData() + m_offset, size);
+        m_offset += size;
+        return size;
+    }
+    qint64 writeData(const char *, qint64) override { return -1; }
+
+private:
+    QByteArray m_data;
+    qint64 m_offset = 0;
+};
+
+bool isHttpStatusError(int status, QNetworkReply::NetworkError error)
+{
+    // QHttpThreadDelegate reports completed HTTP errors through QNetworkReply::error() too.
+    return status >= 400 && (error == QNetworkReply::ProtocolInvalidOperationError
+                            || error == QNetworkReply::ProxyAuthenticationRequiredError
+                            || (error >= QNetworkReply::ContentAccessDenied && error <= QNetworkReply::UnknownContentError
+                                && error != QNetworkReply::ContentReSendError)
+                            || (error >= QNetworkReply::InternalServerError && error <= QNetworkReply::UnknownServerError));
+}
+
+} // namespace
 
 Native::Native(const Options &options, QObject *parent)
     : QObject(parent), m_options(options), m_backendRequests(new QNetworkAccessManager(this))
@@ -47,7 +89,7 @@ QString Native::platformName() const
 }
 
 void Native::requestBackendWithTimeout(const QString &method, const QString &path, const QString &json,
-                                       int timeoutMs, const QJSValue &complete)
+                                       int timeoutMs, bool noReplay, const QJSValue &complete)
 {
     // QML XMLHttpRequest.abort() can leave work in its HTTP pool. Keep these
     // requests separate and abort the QNetworkReply itself at the deadline.
@@ -60,12 +102,23 @@ void Native::requestBackendWithTimeout(const QString &method, const QString &pat
     url.setQuery(resource.query());
     QNetworkRequest request(url);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+    // Use one HTTP/1.1 pool for timed backend requests, including the non-rewindable start.
+    request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
     QNetworkReply *reply;
     if (method == QLatin1String("GET")) {
         reply = m_backendRequests->get(request);
     } else if (method == QLatin1String("POST")) {
         request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
-        reply = m_backendRequests->post(request, json.toUtf8());
+        const QByteArray data = json.toUtf8();
+        if (noReplay) {
+            request.setAttribute(QNetworkRequest::DoNotBufferUploadDataAttribute, true);
+            request.setHeader(QNetworkRequest::ContentLengthHeader, data.size());
+            auto *upload = new NonReplayableUpload(data);
+            reply = m_backendRequests->post(request, upload);
+            upload->setParent(reply);
+        } else {
+            reply = m_backendRequests->post(request, data);
+        }
     } else {
         complete.call({0, QString(), false});
         return;
@@ -76,12 +129,15 @@ void Native::requestBackendWithTimeout(const QString &method, const QString &pat
     timer->setTimerType(Qt::PreciseTimer);
     connect(timer, &QTimer::timeout, reply, &QNetworkReply::abort);
     connect(reply, &QNetworkReply::finished, this, [reply, timer, complete] {
-        const bool timedOut = !timer->isActive() && reply->error() == QNetworkReply::OperationCanceledError;
+        const bool deadlineElapsed = !timer->isActive();
         timer->stop();
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const QString body = reply->isOpen() ? QString::fromUtf8(reply->readAll()) : QString();
+        const auto error = reply->error();
+        const bool timedOut = deadlineElapsed && error == QNetworkReply::OperationCanceledError;
+        const bool httpResponse = error == QNetworkReply::NoError || isHttpStatusError(status, error);
         reply->deleteLater();
-        complete.call({status, body, timedOut});
+        complete.call({httpResponse ? status : 0, httpResponse ? body : QString(), timedOut});
     });
     timer->start(timeoutMs);
 }

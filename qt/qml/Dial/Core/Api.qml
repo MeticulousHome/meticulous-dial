@@ -16,6 +16,7 @@ QtObject {
 
     // A request; options: { timeout (ms), raw (resolve with the response text), headers, isolated }.
     // The isolated pool handles bounded backend GETs and JSON POSTs for the sleep clock and home start.
+    // Its noReplay option makes a POST's upload non-rewindable.
     function request(method, path, body, options) {
         options = options || {}
         return new Promise((resolve, reject) => {
@@ -34,6 +35,7 @@ QtObject {
             }
             if (options.isolated) {
                 Native.requestBackendWithTimeout(method, path, body == null ? "" : JSON.stringify(body), options.timeout,
+                                                 !!options.noReplay,
                                                  (status, text, timedOut) => timedOut ? timeout() : complete(status, text))
                 return
             }
@@ -86,7 +88,10 @@ QtObject {
     }
 
     // ---- actions and profiles
-    function executeAction(action, options) { return get(v + "/action/" + action, options) }
+    function executeAction(action) { return get(v + "/action/" + action) }
+    function startProfile(timeout) {
+        return post(v + "/action/start", {}, { timeout: timeout, isolated: true, noReplay: true })
+    }
     function listProfiles() { return get(v + "/profile/list") }
     function fetchAllProfiles() { return get(v + "/profile/list?full=true") }
     function saveProfile(profile) { return post(v + "/profile/save", profile) }

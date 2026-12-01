@@ -239,9 +239,11 @@ Item {
             const remaining = Math.ceil(deadline - Native.monotonicMs())
             if (remaining <= 0) throw new Error("Profile start timed out")
             if (!(data && typeof data === "object" && "name" in data)) throw new Error("Failed loading profile: " + (data && data.error))
-            return Api.executeAction("start", { timeout: remaining, isolated: true })
+            return Api.startProfile(remaining)
         }).then(response => {
             if (response && response.error) throw new Error("Failed starting profile: " + response.error)
+            if (!response || response.action !== "start" || response.status !== "ok")
+                throw new Error("Backend did not confirm profile start")
             if (!home) return
             home.startPending = false
             if (Nav.screen !== "profileHome") return

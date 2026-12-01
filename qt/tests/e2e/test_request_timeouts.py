@@ -33,6 +33,7 @@ class FakeBackend(ThreadingHTTPServer):
     def __init__(self):
         self.idle_screen = "analog"
         self.gates = {}
+        self.responses = {}
         self._counts = Counter()
         self._lock = Lock()
         super().__init__(("127.0.0.1", 0), Handler)
@@ -55,7 +56,7 @@ class FakeBackend(ThreadingHTTPServer):
             self._counts[path] += 1
         if gate := self.gates.get(path):
             gate.wait(15)
-        return {
+        data = {
             "/api/v1/settings/": {"idle_screen": self.idle_screen},
             "/api/v1/notifications": [],
             "/api/v1/profile/list": [PROFILE],
@@ -64,6 +65,7 @@ class FakeBackend(ThreadingHTTPServer):
             LOAD: PROFILE,
             START: {"action": "start", "status": "ok"},
         }.get(path, {})
+        return self.responses.get(path, (200, json.dumps(data).encode(), 0))
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -72,12 +74,14 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.rfile.read(int(self.headers.get("Content-Length", 0)))
         path = urlsplit(self.path).path
-        body = json.dumps(self.server.reply(path)).encode()
+        status, body, missing_bytes = self.server.reply(path)
         self.close_connection = True
+        if status is None:
+            return  # The fake received the request and closed before sending headers.
         try:
-            self.send_response(200)
+            self.send_response(status)
             self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Content-Length", str(len(body) + missing_bytes))
             self.send_header("Connection", "close")
             self.end_headers()
             self.wfile.write(body)
@@ -196,6 +200,52 @@ def test_profile_load_reply_after_deadline_cannot_start_brew(isolated_dial):
     screen.controls.hold(1.5)
     screen.wait_for_route("heating", timeout_s=5)
     assert backend.count(LOAD) == 2
+    assert backend.count(START) == 1
+
+
+@pytest.mark.parametrize("response", [
+    (200, b'{"action":"start","status":"ok"}', 10),
+    (None, b"", 0),
+    (200, b"", 0),
+    (200, b'{"action":"start","status":', 0),
+], ids=["partial-200", "no-headers", "empty-200", "invalid-json-200"])
+def test_start_without_confirmation_is_not_retried(isolated_dial, response):
+    """An incomplete transfer or an invalid acknowledgment leaves the Dial on home.
+
+    Even the documented success object is insufficient until HTTP completes. A peer close before
+    the headers can trigger Qt's own retry after the fake received the request. A completed 200
+    must still contain the action handler's success object before the Dial opens heating.
+    """
+    screen, backend = isolated_dial
+    backend.responses[START] = response
+    screen.controls.hold(1.5)
+    wait_for(lambda: backend.count(START) > 0, "the start attempt")
+    wait_for(lambda: screen.route() != "profileHome" or
+             js(screen, "!router.current.item.startPending") == "true", "the completed attempt")
+    assert backend.count(START) == 1
+    assert screen.route() == "profileHome"
+    assert js(screen, "router.current.item.startPending || Profiles.profileStarting") == "false"
+
+    del backend.responses[START]
+    screen.controls.hold(1.5)
+    screen.wait_for_route("heating", timeout_s=5)
+    assert backend.count(START) == 2
+
+
+@pytest.mark.parametrize("status", [400, 409, 500])
+def test_start_preserves_completed_http_errors(isolated_dial, status):
+    """A complete backend rejection still exposes the HTTP status and decoded error to the Dial.
+
+    Qt raises its own error for these HTTP statuses. Treating it as a failed connection would
+    lose the status and the backend's error message.
+    """
+    screen, backend = isolated_dial
+    data = {"status": "error", "action": "start", "error": "Fake backend rejected start"}
+    backend.responses[START] = (status, json.dumps(data).encode(), 0)
+    js(screen, 'router.objectName = ""; Api.startProfile(5000).catch(error => { '
+               "router.objectName = JSON.stringify(error) }); 'sent'")
+    result = wait_for(lambda: js(screen, "router.objectName"), "the HTTP rejection")
+    assert json.loads(result) == {"status": status, "data": data, "message": data["error"]}
     assert backend.count(START) == 1
 
 

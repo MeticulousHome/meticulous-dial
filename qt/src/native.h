@@ -52,7 +52,8 @@ public:
     Q_INVOKABLE double monotonicMs() const { return m_clock.nsecsElapsed() / 1e6; }
 
     Q_INVOKABLE void requestBackendWithTimeout(const QString &method, const QString &path,
-                                               const QString &json, int timeoutMs, const QJSValue &complete);
+                                               const QString &json, int timeoutMs, bool noReplay,
+                                               const QJSValue &complete);
 
     // ready / home_ready: the markers other services wait for.
     Q_INVOKABLE void ready();
