@@ -6,11 +6,14 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
-#include <QJSValue>
 #include <QJsonDocument>
 #include <QLoggingCategory>
+#include <QNetworkAccessManager>
+#include <QNetworkProxy>
+#include <QNetworkReply>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QTimer>
 
 #include <ctime>
 #include <sys/time.h>
@@ -21,8 +24,10 @@ Q_LOGGING_CATEGORY(lcDial, "dial")
 static const char *kReadyMarker = "/run/meticulous-dial-ready";
 static const char *kHomeReadyMarker = "/run/meticulous-dial-home-ready";
 
-Native::Native(const Options &options, QObject *parent) : QObject(parent), m_options(options)
+Native::Native(const Options &options, QObject *parent)
+    : QObject(parent), m_options(options), m_backendRequests(new QNetworkAccessManager(this))
 {
+    m_backendRequests->setProxy(QNetworkProxy::NoProxy);
     m_clock.start();
     if (m_options.storagePath.isEmpty()) {
         const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
@@ -39,6 +44,46 @@ QString Native::version() const
 QString Native::platformName() const
 {
     return QGuiApplication::platformName();
+}
+
+void Native::requestBackendWithTimeout(const QString &method, const QString &path, const QString &json,
+                                       int timeoutMs, const QJSValue &complete)
+{
+    // QML XMLHttpRequest.abort() can leave work in its HTTP pool. Keep these
+    // requests separate and abort the QNetworkReply itself at the deadline.
+    QUrl url = m_options.apiUrl;
+    QString prefix = url.path();
+    if (prefix.endsWith(QLatin1Char('/')))
+        prefix.chop(1);
+    const QUrl resource(path);
+    url.setPath(prefix + resource.path());
+    url.setQuery(resource.query());
+    QNetworkRequest request(url);
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+    QNetworkReply *reply;
+    if (method == QLatin1String("GET")) {
+        reply = m_backendRequests->get(request);
+    } else if (method == QLatin1String("POST")) {
+        request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+        reply = m_backendRequests->post(request, json.toUtf8());
+    } else {
+        complete.call({0, QString(), false});
+        return;
+    }
+
+    auto *timer = new QTimer(reply);
+    timer->setSingleShot(true);
+    timer->setTimerType(Qt::PreciseTimer);
+    connect(timer, &QTimer::timeout, reply, &QNetworkReply::abort);
+    connect(reply, &QNetworkReply::finished, this, [reply, timer, complete] {
+        const bool timedOut = !timer->isActive() && reply->error() == QNetworkReply::OperationCanceledError;
+        timer->stop();
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QString body = reply->isOpen() ? QString::fromUtf8(reply->readAll()) : QString();
+        reply->deleteLater();
+        complete.call({status, body, timedOut});
+    });
+    timer->start(timeoutMs);
 }
 
 QVariantMap Native::localTime() const

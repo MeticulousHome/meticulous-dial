@@ -18,6 +18,8 @@ Item {
     property bool homeHoverState: false
     property bool isPressingDown: false
     property bool requiresPurge: false
+    property bool startPending: false
+    readonly property int startTimeoutMs: 5000
     readonly property int pistonOnPurgePosition: 73   // ComplexProfileConverter.head_template, 'prepare' stage
 
     readonly property int cardSize: 178
@@ -208,6 +210,7 @@ Item {
         pressThrough.stop()
     }
     function animationFinished() {
+        if (startPending || Nav.screen !== "profileHome") return
         const selection = Profiles.homeSelection(activeOption)
         if (activeOption === Profiles.freePourOptionIndex) {
             resetPress()
@@ -226,22 +229,35 @@ Item {
         const clean = Object.assign({}, profile)
         delete clean.isLast
         delete clean.temporary
-        Api.loadProfileFromJSON(clean).then(data => {
+        // The completed hold authorizes one load-and-start sequence. Both requests share the
+        // interactive profile timeout, including time queued before either request is sent.
+        const deadline = Native.monotonicMs() + startTimeoutMs
+        startPending = true
+        Api.loadProfileFromJSON(clean, { timeout: startTimeoutMs, isolated: true }).then(data => {
+            if (!home || !home.enabled || Nav.screen !== "profileHome" || !Device.isOnline)
+                throw new Error("Profile start canceled")
+            const remaining = Math.ceil(deadline - Native.monotonicMs())
+            if (remaining <= 0) throw new Error("Profile start timed out")
             if (!(data && typeof data === "object" && "name" in data)) throw new Error("Failed loading profile: " + (data && data.error))
-            return Api.executeAction("start")
+            return Api.executeAction("start", { timeout: remaining, isolated: true })
         }).then(response => {
             if (response && response.error) throw new Error("Failed starting profile: " + response.error)
+            if (!home) return
+            home.startPending = false
+            if (Nav.screen !== "profileHome") return
             Profiles.profileStarting = true
             Nav.setScreen(home.requiresPurge ? "manual-purge" : "heating")
         }).catch(error => {
             console.error(error && error.message ? error.message : error)
-            Profiles.profileStarting = false
+            if (!home) return
+            home.startPending = false
             home.resetPress()
+            overlay.isDrawn = false
         })
     }
 
     GestureHandler {
-        enabled: !Nav.bubbleInterceptsGesture && !Profiles.profileStarting
+        enabled: !Nav.bubbleInterceptsGesture && !Profiles.profileStarting && !home.startPending
         onTurnLeft: {
             if (pressThrough.running) return   // locks the movement while the push is held
             if (BackendSettings.data && BackendSettings.data.reverse_scrolling && BackendSettings.data.reverse_scrolling.home) home.rotateRight()

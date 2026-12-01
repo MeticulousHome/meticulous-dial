@@ -10,13 +10,33 @@ QtObject {
 
     readonly property string base: String(Native.apiUrl).replace(/\/$/, "")
     readonly property string v: "/api/v1"
+    property var _idleWiFiRequest: null
 
     function url(path) { return base + path }
 
-    // A request; options: { timeout (ms), raw (resolve with the response text), headers }.
+    // A request; options: { timeout (ms), raw (resolve with the response text), headers, isolated }.
+    // The isolated pool handles bounded backend GETs and JSON POSTs for the sleep clock and home start.
     function request(method, path, body, options) {
         options = options || {}
         return new Promise((resolve, reject) => {
+            const timeout = () => reject({ status: 0, data: null, message: "timeout of " + options.timeout + "ms exceeded" })
+            const complete = (status, text) => {
+                let data = text
+                if (!options.raw && data && data.length) {
+                    try { data = JSON.parse(data) } catch (e) { /* not JSON: keep the text */ }
+                }
+                if (status >= 200 && status < 300) {
+                    resolve(options.withStatus ? { status: status, data: data } : data)
+                } else {
+                    reject({ status: status, data: data,
+                             message: (data && data.error) || (data && data.message) || ("HTTP " + status + " " + method + " " + path) })
+                }
+            }
+            if (options.isolated) {
+                Native.requestBackendWithTimeout(method, path, body == null ? "" : JSON.stringify(body), options.timeout,
+                                                 (status, text, timedOut) => timedOut ? timeout() : complete(status, text))
+                return
+            }
             const xhr = new XMLHttpRequest()
             let done = false
             let timer = null
@@ -28,7 +48,7 @@ QtObject {
                     done = true
                     xhr.abort()
                     timer.destroy()
-                    reject({ status: 0, data: null, message: "timeout of " + options.timeout + "ms exceeded" })
+                    timeout()
                 })
                 timer.start()
             }
@@ -36,16 +56,7 @@ QtObject {
                 if (xhr.readyState !== XMLHttpRequest.DONE || done) return
                 done = true
                 if (timer) { timer.stop(); timer.destroy() }
-                let data = xhr.responseText
-                if (!options.raw && data && data.length) {
-                    try { data = JSON.parse(data) } catch (e) { /* not JSON: keep the text */ }
-                }
-                if (xhr.status >= 200 && xhr.status < 300) {
-                    resolve(options.withStatus ? { status: xhr.status, data: data } : data)
-                } else {
-                    reject({ status: xhr.status, data: data,
-                             message: (data && data.error) || (data && data.message) || ("HTTP " + xhr.status + " " + method + " " + path) })
-                }
+                complete(xhr.status, xhr.responseText)
             }
             xhr.open(method, path.startsWith("http") ? path : url(path))
             const headers = options.headers || {}
@@ -75,11 +86,11 @@ QtObject {
     }
 
     // ---- actions and profiles
-    function executeAction(action) { return get(v + "/action/" + action) }
+    function executeAction(action, options) { return get(v + "/action/" + action, options) }
     function listProfiles() { return get(v + "/profile/list") }
     function fetchAllProfiles() { return get(v + "/profile/list?full=true") }
     function saveProfile(profile) { return post(v + "/profile/save", profile) }
-    function loadProfileFromJSON(profile) { return post(v + "/profile/load", profile) }
+    function loadProfileFromJSON(profile, options) { return post(v + "/profile/load", profile, options) }
     function loadProfileByID(id) { return get(v + "/profile/load/" + id) }
     function getProfile(id) { return get(v + "/profile/get/" + id) }
     function deleteProfile(id) { return del(v + "/profile/delete/" + id) }
@@ -114,7 +125,16 @@ QtObject {
     function getTimezoneRegion(regionType, filter) { return get(v + "/timezones/" + regionType + query({ filter: filter })) }
 
     // ---- wifi
-    function getWiFiStatus() { return get(v + "/wifi/config") }
+    function getWiFiStatus(options) { return get(v + "/wifi/config", options) }
+    function getIdleWiFiStatus() {
+        // Clock changes can remount the poller while the original request is still queued.
+        if (!_idleWiFiRequest) {
+            _idleWiFiRequest = getWiFiStatus({ timeout: 5000, isolated: true })
+            const clear = () => { api._idleWiFiRequest = null }
+            _idleWiFiRequest.then(clear, clear)
+        }
+        return _idleWiFiRequest
+    }
     function setWiFiConfig(config) { return post(v + "/wifi/config", config) }
     function wifiQrUrl() { return base + v + "/wifi/config/qr.png" }
     function listAvailableWiFi() { return get(v + "/wifi/list") }

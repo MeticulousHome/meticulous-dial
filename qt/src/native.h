@@ -1,10 +1,13 @@
 #pragma once
 
 #include <QElapsedTimer>
+#include <QJSValue>
 #include <QJsonObject>
 #include <QObject>
 #include <QUrl>
 #include <QVariant>
+
+class QNetworkAccessManager;
 
 // What the React Dial got from Tauri (its lib.rs) and the browser: the OS local time, the
 // "ready" markers, persistent storage (localStorage / IndexedDB), logging to the journal, files, and the
@@ -48,6 +51,9 @@ public:
     Q_INVOKABLE QVariantMap localTime() const;
     Q_INVOKABLE double monotonicMs() const { return m_clock.nsecsElapsed() / 1e6; }
 
+    Q_INVOKABLE void requestBackendWithTimeout(const QString &method, const QString &path,
+                                               const QString &json, int timeoutMs, const QJSValue &complete);
+
     // ready / home_ready: the markers other services wait for.
     Q_INVOKABLE void ready();
     Q_INVOKABLE void homeReady();
@@ -77,6 +83,7 @@ private:
     Options m_options;
     QJsonObject m_storage;
     QElapsedTimer m_clock;
+    QNetworkAccessManager *m_backendRequests;
     quint64 m_lastCpuTicks = 0;
     quint64 m_lastTotalTicks = 0;
 };
