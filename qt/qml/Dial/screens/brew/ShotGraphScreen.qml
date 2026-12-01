@@ -38,7 +38,7 @@ Item {
     GestureHandler {
         enabled: !Nav.bubbleInterceptsGesture
         onDoubleClick: screen.goHome()
-        onPressDown: screen.goHome()
+        onClick: screen.goHome()
     }
 
     ShotGraph {

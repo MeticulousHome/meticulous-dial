@@ -322,18 +322,21 @@ Item {
             if (report.options.length === 0) return
             report.activeIndex = Math.min(report.activeIndex + 1, report.options.length - 1)
         }
+        // A hold option starts its ring on pressDown; every other option selects, and the issue date's fields
+        // step, on click.
         onPressDown: {
+            if (report.reportScreen === "selectIssueDate") return
+            const activeOption = report.options[report.activeIndex]
+            if (activeOption && activeOption.hold && report.reportStatus !== "submitting") report.holdAnimation = "running"
+        }
+        onClick: {
             if (report.reportScreen === "selectIssueDate") {
                 const i = ReportLib.ISSUE_DATE_FIELDS.indexOf(report.activeIssueDateField)
                 report.activeIssueDateField = ReportLib.ISSUE_DATE_FIELDS[(i + 1) % ReportLib.ISSUE_DATE_FIELDS.length]
                 return
             }
             const activeOption = report.options[report.activeIndex]
-            if (!activeOption || report.reportStatus === "submitting") return
-            if (activeOption.hold) {
-                report.holdAnimation = "running"
-                return
-            }
+            if (!activeOption || report.reportStatus === "submitting" || activeOption.hold) return
             switch (activeOption.key) {
             case "yourContactInfo":
                 report.reportScreen = "yourContactInfo"

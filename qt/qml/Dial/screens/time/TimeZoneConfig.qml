@@ -28,7 +28,7 @@ Item {
         enabled: Nav.bubbleInterceptsGesture
         onTurnLeft: menu.previous()
         onTurnRight: menu.next()
-        onPressDown: {
+        onClick: {
             const item = screen.options[Math.min(menu.activeIndex, screen.options.length - 1)]
             if (!item) return
             switch (item.key) {

@@ -71,7 +71,7 @@ Item {
         enabled: !Nav.bubbleInterceptsGesture
         onTurnLeft: Profiles.settingsIndex = Math.max(Profiles.settingsIndex - 1, 0)
         onTurnRight: Profiles.settingsIndex = Math.min(Profiles.settingsIndex + 1, screen.settings.length - 1)
-        onPressDown: {
+        onClick: {
             const setting = screen.activeSetting
             if (!setting) return
             const key = String(setting.key || "")

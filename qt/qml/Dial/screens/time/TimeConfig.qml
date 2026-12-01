@@ -34,7 +34,7 @@ Item {
         enabled: Nav.bubbleInterceptsGesture
         onTurnLeft: screen.changeTime(-1)
         onTurnRight: screen.changeTime(1)
-        onPressDown: screen.activeField = screen.activeField === "hours" ? "minutes" : "hours"
+        onClick: screen.activeField = screen.activeField === "hours" ? "minutes" : "hours"
         onLongEncoder: {
             const set = new Date()
             set.setMinutes(screen.newTime.getMinutes())

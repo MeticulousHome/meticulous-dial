@@ -20,7 +20,7 @@ Item {
     }
     GestureHandler {
         enabled: pending.inBubble ? Nav.bubbleInterceptsGesture : !Nav.bubbleInterceptsGesture
-        onPressDown: {
+        onClick: {
             if (pending.inBubble) Nav.setBubbleDisplay({ visible: true, component: "quick-settings" })
             else Nav.setScreen("profileHome")
         }

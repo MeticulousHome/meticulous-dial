@@ -39,7 +39,7 @@ Item {
             list.activeIndex = Math.min(list.activeIndex + 1, screen.cities.length)
             console.log("rigth, nextActiveIndex", list.activeIndex)
         }
-        onPressDown: {
+        onClick: {
             if (list.activeIndex === 0) {
                 Nav.setScreen("countrySettings")
                 return

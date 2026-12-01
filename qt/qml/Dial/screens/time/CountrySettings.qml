@@ -30,7 +30,7 @@ Item {
         enabled: !Nav.bubbleInterceptsGesture
         onTurnLeft: list.activeIndex = Math.max(list.activeIndex - 1, 0)
         onTurnRight: list.activeIndex = Math.min(list.activeIndex + 1, screen.countries.length)
-        onPressDown: {
+        onClick: {
             if (list.activeIndex === 0) {
                 Nav.setScreen("selectLetterCountry")
             } else {

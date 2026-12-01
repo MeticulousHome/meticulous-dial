@@ -18,7 +18,7 @@ Item {
         enabled: Nav.bubbleInterceptsGesture
         onTurnLeft: menu.previous()
         onTurnRight: menu.next()
-        onPressDown: {
+        onClick: {
             switch (screen.options[menu.activeIndex].key) {
             case "manual_mode":
                 Nav.setBubbleDisplay({ visible: false, component: "", interceptsGesture: true })

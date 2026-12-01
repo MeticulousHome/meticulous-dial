@@ -74,7 +74,7 @@ Item {
 
     GestureHandler {
         enabled: !Nav.bubbleInterceptsGesture && screen.showResult
-        onPressDown: {
+        onClick: {
             if (screen.shouldReturnToPassword) {
                 connectMutation.reset()
                 if (screen.selectedWifi) UiState.selectWifi({ ssid: screen.selectedWifi, useKnownCredentials: false })

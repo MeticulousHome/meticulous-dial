@@ -88,7 +88,7 @@ Item {
         enabled: screen.inBubble ? Nav.bubbleInterceptsGesture : !Nav.bubbleInterceptsGesture
         onTurnLeft: screen.activeIndex = Math.max(screen.activeIndex - 1, 0)
         onTurnRight: screen.activeIndex = Math.min(screen.activeIndex + 1, screen.wifiItems.length - 1)
-        onPressDown: {
+        onClick: {
             if (screen.wifiItems[screen.activeIndex].key === "back")
                 Nav.setBubbleDisplay({ visible: true, component: "wifiSettings" })
         }

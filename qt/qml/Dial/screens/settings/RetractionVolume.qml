@@ -41,7 +41,7 @@ Item {
                                                   Retraction.RETRACTION_MIN_VOLUME_ML)
         onTurnRight: screen.localVolume = Math.min(screen.localVolume + Retraction.RETRACTION_VOLUME_STEP_ML,
                                                    Retraction.RETRACTION_MAX_VOLUME_ML)
-        onPressDown: {
+        onClick: {
             BackendSettings.update({ partial_retraction: Retraction.volumeMlToRetractionMm(screen.localVolume) })
                 .catch(() => {})
             Nav.setScreen(Nav.prev)

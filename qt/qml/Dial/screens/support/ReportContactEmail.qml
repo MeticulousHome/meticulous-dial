@@ -199,13 +199,7 @@ Item {
     }
 
     // The list steps (domain, confirm, declined) act on the click, not on the press down: a long press is a
-    // press down, then a long press, with no click, so it backs out without selecting what is lit. A click
-    // counts only when its press went down on the step shown: the keyboard acts on the press down, and the
-    // click of that same press (ok, abort) must not pick an entry of the step it opened. The same holds for
-    // the press on the bubble that opened this screen.
-    property int stepShownAt: Input.serial
-    property int pressedAt: -1
-    onStepChanged: stepShownAt = Input.serial
+    // press down, then a long press, with no click, so it backs out without selecting what is lit.
 
     // The keyboard steps own the encoder; this drives the lists and the confirm step, where the focus
     // wraps around.
@@ -221,9 +215,7 @@ Item {
             screen.activeIndex = screen.step === "confirm" ? (screen.activeIndex + 1) % screen.listLength
                                                            : Math.min(screen.activeIndex + 1, screen.listLength - 1)
         }
-        onPressDown: screen.pressedAt = Input.serial
         onClick: {
-            if (screen.pressedAt <= screen.stepShownAt) return
             if (screen.step === "domain") screen.chooseDomainOption(screen.activeIndex)
             else if (screen.step === "confirm") screen.confirmPressed()
             else if (screen.step === "declined") {

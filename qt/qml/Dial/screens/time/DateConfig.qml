@@ -33,7 +33,7 @@ Item {
         enabled: Nav.bubbleInterceptsGesture
         onTurnRight: screen.changeTime(1)
         onTurnLeft: screen.changeTime(-1)
-        onPressDown: {
+        onClick: {
             screen.activeField = screen.activeField === "day" ? "month" : screen.activeField === "month" ? "year" : "day"
         }
         onLongEncoder: {

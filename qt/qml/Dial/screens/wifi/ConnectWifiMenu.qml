@@ -22,7 +22,7 @@ Item {
         enabled: screen.inBubble ? Nav.bubbleInterceptsGesture : !Nav.bubbleInterceptsGesture
         onTurnLeft: screen.activeIndex = Math.max(screen.activeIndex - 1, 0)
         onTurnRight: screen.activeIndex = Math.min(screen.activeIndex + 1, screen.items.length - 1)
-        onPressDown: {
+        onClick: {
             switch (screen.items[screen.activeIndex].key) {
             case "connect-via-app": Nav.setBubbleDisplay({ visible: true, component: "connectWifiViaApp" }); break
             case "choose-wifi": Nav.setBubbleDisplay({ visible: true, component: "selectWifi" }); break

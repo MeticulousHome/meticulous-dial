@@ -51,7 +51,7 @@ Item {
 
     GestureHandler {
         enabled: !Nav.bubbleInterceptsGesture
-        onPressDown: screen.updateSetting(screen.images[screen.activeIndex])
+        onClick: screen.updateSetting(screen.images[screen.activeIndex])
         onTurnLeft: if (!screen.transitioning) screen.slideTo(Math.min(screen.activeIndex + 1, screen.images.length - 1))
         onTurnRight: if (!screen.transitioning) screen.slideTo(Math.max(screen.activeIndex - 1, 0))
     }
