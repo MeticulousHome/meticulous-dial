@@ -199,13 +199,15 @@ Item {
             }
             menu.holdAnimation = "stopped"
         }
+        // A hold entry starts its ring on pressDown and acts on pressUp once the ring is full; every other entry
+        // selects on click.
         onPressDown: {
             const option = quick.settings[menu.activeIndex]
-            if (!option) return
-            if (option.longpress) {
-                menu.holdAnimation = "running"
-                return
-            }
+            if (option && option.longpress) menu.holdAnimation = "running"
+        }
+        onClick: {
+            const option = quick.settings[menu.activeIndex]
+            if (!option || option.longpress) return
             switch (option.key) {
             case "prevScreen": {
                 const route = Routes.route(Nav.screen)

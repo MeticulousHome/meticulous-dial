@@ -50,7 +50,7 @@ Item {
             Nav.closeBubble()
             Nav.setScreen("profileHome")
         }
-        onPressDown: {
+        onClick: {
             if (calibrate.notAllowCalibrate) return
             Backend.emitEvent("calibrate", "")
             calibrate.isCalibrated = true

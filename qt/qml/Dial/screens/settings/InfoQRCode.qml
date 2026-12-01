@@ -37,7 +37,7 @@ Item {
 
     GestureHandler {
         // useHandleGestures without an ignore condition.
-        onPressDown: screen.back()
+        onClick: screen.back()
     }
 
     // The 420 x 480 box at (20, 20).

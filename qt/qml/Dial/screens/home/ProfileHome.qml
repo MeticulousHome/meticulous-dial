@@ -252,24 +252,28 @@ Item {
             if (BackendSettings.data && BackendSettings.data.reverse_scrolling && BackendSettings.data.reverse_scrolling.home) home.rotateLeft()
             else home.rotateRight()
         }
+        // The new profile card opens on click; every other card starts its hold on pressDown.
+        onClick: {
+            if (home.activeOption !== Profiles.newOptionIndex || !Device.isOnline) return
+            if (Profiles.limitedAccess) {
+                Nav.setScreen("unlock")
+                return
+            }
+            const template = Profiles.simpleProfile
+            if (!template) {
+                Profiles.refetchDefaults()
+                return
+            }
+            Profiles.settingsIndex = 0
+            Profiles.isCreatingProfile = true
+            Profiles.settingsProfile = Profiles.addSettingsToProfile(Profiles.newProfileFromTemplate(template))
+            Nav.setScreen("pressetSettings")
+            Nav.closeBubble()
+        }
         onPressDown: {
             const option = home.activeOption
             if (option === Profiles.newOptionIndex) {
-                if (!Device.isOnline) return
-                if (Profiles.limitedAccess) {
-                    Nav.setScreen("unlock")
-                    return
-                }
-                const template = Profiles.simpleProfile
-                if (!template) {
-                    Profiles.refetchDefaults()
-                    return
-                }
-                Profiles.settingsIndex = 0
-                Profiles.isCreatingProfile = true
-                Profiles.settingsProfile = Profiles.addSettingsToProfile(Profiles.newProfileFromTemplate(template))
-                Nav.setScreen("pressetSettings")
-                Nav.closeBubble()
+                return
             } else if (option === Profiles.freePourOptionIndex || Profiles.homeSelection(option).mode === "pour_over_profile") {
                 if (!home.homeHoverState) {
                     home.homeHoverState = true

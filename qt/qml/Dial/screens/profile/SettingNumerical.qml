@@ -56,7 +56,7 @@ Item {
         enabled: !Nav.bubbleInterceptsGesture
         onTurnLeft: screen.updateValue("left")
         onTurnRight: screen.updateValue("right")
-        onPressDown: Nav.setScreen("pressetSettings")
+        onClick: Nav.setScreen("pressetSettings")
     }
 
     Gauge {

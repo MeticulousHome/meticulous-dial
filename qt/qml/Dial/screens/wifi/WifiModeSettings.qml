@@ -94,7 +94,7 @@ Item {
         enabled: !(!Nav.bubbleInterceptsGesture || screen.query.isLoading || updateMutation.isPending)
         onTurnLeft: screen.activeIndex = Math.max(screen.activeIndex - 1, 0)
         onTurnRight: screen.activeIndex = Math.min(screen.activeIndex + 1, screen.wifiModeItems.length - 1)
-        onPressDown: {
+        onClick: {
             if (screen.showError) {
                 updateMutation.reset()
                 screen.returnToWifiSettings()

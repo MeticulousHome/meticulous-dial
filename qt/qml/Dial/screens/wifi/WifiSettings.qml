@@ -76,7 +76,7 @@ Item {
         enabled: (screen.inBubble ? Nav.bubbleInterceptsGesture : !Nav.bubbleInterceptsGesture) && !repairMutation.isPending
         onTurnLeft: screen.activeIndex = Math.max(screen.activeIndex - 1, 0)
         onTurnRight: screen.activeIndex = Math.min(screen.activeIndex + 1, screen.visibleItems.length - 1)
-        onPressDown: {
+        onClick: {
             // In case of error we go back
             if (screen.showError) {
                 screen.openBubble("quick-settings")

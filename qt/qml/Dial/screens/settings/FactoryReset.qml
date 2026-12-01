@@ -70,7 +70,7 @@ Item {
         enabled: !(screen.serialPromptOpen || !Nav.bubbleInterceptsGesture) && !screen.loading
         onTurnLeft: screen.activeIndex = Math.max(screen.activeIndex - 1, 0)
         onTurnRight: screen.activeIndex = Math.min(screen.activeIndex + 1, screen.settings.length - 1)
-        onPressDown: {
+        onClick: {
             if (screen.settings[screen.activeIndex].key === "factory_reset") screen.openSerialPrompt()
             else Nav.openBubble("advancedSettings")
         }

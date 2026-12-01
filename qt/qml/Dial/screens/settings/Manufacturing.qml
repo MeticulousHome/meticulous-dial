@@ -55,7 +55,7 @@ Item {
         enabled: Nav.bubbleInterceptsGesture && !screen.loading
         onTurnLeft: menu.previous()
         onTurnRight: menu.next()
-        onPressDown: {
+        onClick: {
             const item = screen.options[menu.activeIndex]
             if (!item) return
             console.log("activeItem", item.key)

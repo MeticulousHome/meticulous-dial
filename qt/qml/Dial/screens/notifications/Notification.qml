@@ -74,7 +74,7 @@ Item {
             if (screen.canSelectOption && screen.responses.length > 1 && screen.selectedOption < screen.responses.length - 1) screen.selectedOption++
             else screen.scrollMessage(false)
         }
-        onPressDown: {
+        onClick: {
             const n = screen.notification
             if (!n) return
             const id = n.id

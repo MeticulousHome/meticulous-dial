@@ -41,7 +41,7 @@ Item {
         enabled: !(prompt.showThanks || Nav.bubbleInterceptsGesture)
         onTurnLeft: prompt.activeIndex = Math.max(prompt.activeIndex - 1, 0)
         onTurnRight: prompt.activeIndex = Math.min(prompt.activeIndex + 1, view.optInActions.length - 1)
-        onPressDown: {
+        onClick: {
             if (prompt.busy) return
             if (view.optInActions[prompt.activeIndex].key === "help_improve")
                 prompt.save(true, () => { prompt.showThanks = true })

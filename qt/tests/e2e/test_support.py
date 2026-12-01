@@ -506,8 +506,9 @@ def test_cancel_while_collecting_drops_the_report(screen, backend, services, con
     assert_reports_go_to(screen, services)
     screen.select("Report an issue")
     wait_for_report(screen, "reportSetup")
-    screen.c.call({"cmd": "button", "type": "ENCODER_PRESSED", "t": 300})  # Report
+    screen.c.call({"cmd": "button", "type": "ENCODER_PRESSED", "t": 300})  # Report (selected on the click)
     screen.c.call({"cmd": "button", "type": "ENCODER_RELEASED", "t": 300})
+    screen.c.call({"cmd": "button", "type": "ENCODER_PUSH", "t": 300})
     time.sleep(0.15)
     if screen.probe("reportStatus") not in ("fetching", "slowFetch"):
         pytest.xfail("the emulated backend collected before Cancel could be pressed")

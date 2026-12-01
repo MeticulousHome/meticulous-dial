@@ -53,7 +53,7 @@ Item {
         enabled: !(help.outcome !== "" || Nav.bubbleInterceptsGesture)
         onTurnLeft: help.activeIndex = Math.max(help.activeIndex - 1, 0)
         onTurnRight: help.activeIndex = Math.min(help.activeIndex + 1, help.actions.length - 1)
-        onPressDown: {
+        onClick: {
             if (help.busy) return
             switch (help.actions[help.activeIndex].key) {
             case "help_improve":

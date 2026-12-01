@@ -16,8 +16,6 @@
 //   ignoreGestures         shouldIgnoreGesture; its default is React's: Nav.bubbleInterceptsGesture. Set it
 //                          to replace that (e.g. `!Nav.bubbleInterceptsGesture` for a keyboard in the bubble)
 //   prefix, suffix         fixed text shown before / after the input (not part of the value), 40 % and light
-//   longPressEnabled       (added) set it with onLongPressed (React passes onLongPress): a long encoder press
-//                          then first takes back the character its press typed (React does only then)
 //   text                   the text typed (read; setting it replaces the text)
 //   submitted(text)        "ok" with a non-blank text (trimmed); at 64 characters "ok" submits as it is
 //   cancelled()            "cancel" (abort)
@@ -40,7 +38,6 @@ Item {
     property bool ignoreGestures: Nav.bubbleInterceptsGesture
     property string prefix: ""
     property string suffix: ""
-    property bool longPressEnabled: false
     property string text: ""
     signal submitted(string text)
     signal cancelled()
@@ -103,7 +100,6 @@ Item {
     property bool capsActive: false
     property bool capsKeep: false
     property var caption: []
-    property bool lastPressInserted: false
     // The caption's font size as the React effect computes it from the element's computed style.
     property real captionFontSize: 40
     property real maxFontSize: 25
@@ -229,8 +225,8 @@ Item {
         wheelRotate = pmr
     }
 
-    function pressDown() {
-        lastPressInserted = false
+    // The key under the pointer, picked by a push (click). A long press picks nothing.
+    function pick() {
         const letter = mainLetter
         if (caption.length >= inputLimit && letter !== "backspace") {
             if (letter === "ok") submitted(caption.join("").trim())
@@ -250,7 +246,6 @@ Item {
             if (caption.length < inputLimit && caption.join("").trim().length === 0) { shake(); return }
             const value = caption.concat(" ")
             setCaption(value)
-            lastPressInserted = true
             edited(value.join(""))
             return
         }
@@ -289,7 +284,6 @@ Item {
         default: {
             const value = caption.concat(letter)
             setCaption(value)
-            lastPressInserted = true
             edited(value.join(""))
             if (!/^[A-Za-z]$/.test(letter) && capsActive) return
             if (!capsKeep && capsActive) setCaps(false, capsKeep)
@@ -301,26 +295,25 @@ Item {
         enabled: !keyboard.ignoreGestures && keyboard.visible
         onTurnLeft: keyboard.moveElements(!keyboard.reverseScrolling)
         onTurnRight: keyboard.moveElements(keyboard.reverseScrolling)
+        // The firmware sends a double push as one doubleClick and no clicks: on caps lock it keeps the caps, on
+        // "ok" and "cancel" it acts once, and any other key is picked twice (a double letter typed fast).
         onDoubleClick: {
-            if (keyboard.mainLetter === "capslock")
+            const letter = keyboard.mainLetter
+            if (letter === "capslock") {
                 keyboard.capsKeep ? keyboard.setCaps(false, false) : keyboard.setCaps(true, true)
+                return
+            }
+            keyboard.pick()
+            if (letter !== "ok" && letter !== "cancel") keyboard.pick()
         }
         onClick: {
             if (keyboard.mainLetter === "capslock")
                 keyboard.capsActive ? keyboard.setCaps(false, false) : keyboard.setCaps(true, false)
+            else
+                keyboard.pick()
         }
-        // A screen without a long press (React passes no onLongPress) just does not handle longPressed; the
-        // take-back of the character, which a screen without one must not do, needs longPressEnabled.
-        onLongEncoder: {
-            if (keyboard.longPressEnabled && keyboard.lastPressInserted) {
-                const value = keyboard.caption.slice(0, -1)
-                keyboard.setCaption(value)
-                keyboard.edited(value.join(""))
-            }
-            keyboard.lastPressInserted = false
-            keyboard.longPressed()
-        }
-        onPressDown: keyboard.pressDown()
+        // A screen without a long press (React passes no onLongPress) just does not handle longPressed.
+        onLongEncoder: keyboard.longPressed()
     }
 
     // ---- the caption shake (globals.css shakeAnimation: 0.3 s linear, ±10 px; the class stays 400 ms)

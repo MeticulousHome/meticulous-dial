@@ -44,7 +44,7 @@ Item {
         enabled: Nav.bubbleInterceptsGesture
         onTurnLeft: menu.previous()
         onTurnRight: menu.next()
-        onPressDown: {
+        onClick: {
             switch (screen.options[menu.activeIndex].key) {
             case "clock_format_24_hour":
                 if (screen.settings && !screen.updatePending) {

@@ -18,7 +18,7 @@ Item {
 
     GestureHandler {
         enabled: screen.inBubble ? Nav.bubbleInterceptsGesture : !Nav.bubbleInterceptsGesture
-        onPressDown: Nav.setBubbleDisplay({ visible: true, component: "connectWifiMenu" })
+        onClick: Nav.setBubbleDisplay({ visible: true, component: "connectWifiMenu" })
     }
 
     readonly property real blockWidth: Math.min(screen.width - 20, 400)

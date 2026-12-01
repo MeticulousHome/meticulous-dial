@@ -41,7 +41,7 @@ Item {
         enabled: !(Nav.bubbleInterceptsGesture || !screen.settings)
         onTurnLeft: menu.previous()
         onTurnRight: menu.next()
-        onPressDown: {
+        onClick: {
             const selected = screen.choices[menu.activeIndex].key
             if (selected === "back") {
                 Nav.setScreen(Nav.prev)

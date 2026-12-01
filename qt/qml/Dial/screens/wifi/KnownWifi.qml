@@ -33,7 +33,7 @@ Item {
         enabled: screen.inBubble ? Nav.bubbleInterceptsGesture : !Nav.bubbleInterceptsGesture
         onTurnLeft: screen.activeIndex = Math.max(screen.activeIndex - 1, 0)
         onTurnRight: screen.activeIndex = Math.min(screen.activeIndex + 1, screen.knownWifis.length - 1)
-        onPressDown: {
+        onClick: {
             const item = screen.knownWifis[screen.activeIndex]
             if (!item) return
             if (item.key === "back") {

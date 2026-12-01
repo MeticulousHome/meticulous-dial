@@ -46,7 +46,7 @@ Item {
         enabled: screen.inBubble ? Nav.bubbleInterceptsGesture : !Nav.bubbleInterceptsGesture
         onTurnLeft: screen.activeIndex = Math.max(screen.activeIndex - 1, 0)
         onTurnRight: screen.activeIndex = Math.min(screen.activeIndex + 1, screen.wifiList.length - 1)
-        onPressDown: {
+        onClick: {
             const selectedItem = screen.wifiList[screen.activeIndex]
             if (!selectedItem || selectedItem.disabled) return
             if (selectedItem.key === "back") {

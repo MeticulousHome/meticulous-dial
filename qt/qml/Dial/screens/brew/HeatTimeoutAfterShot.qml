@@ -28,7 +28,7 @@ Item {
         enabled: !Nav.bubbleInterceptsGesture
         onTurnLeft: screen.localHeatingTimeout = Math.max(screen.localHeatingTimeout - screen.interval, 0)
         onTurnRight: screen.localHeatingTimeout = Math.min(screen.localHeatingTimeout + screen.interval, screen.maxTimeout)
-        onPressDown: {
+        onClick: {
             BackendSettings.update({ heating_timeout: screen.localHeatingTimeout }).catch(() => {})
             Nav.setScreen("profileHome")
             Nav.setBubbleDisplay({ visible: true, component: "brewSettings" })

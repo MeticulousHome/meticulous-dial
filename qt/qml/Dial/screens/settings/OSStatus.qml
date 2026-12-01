@@ -28,7 +28,7 @@ Item {
         // useHandleGestures without an ignore condition.
         onTurnLeft: screen.activeIndex = Math.max(screen.activeIndex - 1, 0)
         onTurnRight: screen.activeIndex = Math.min(screen.activeIndex + 1, screen.items.length - 1)
-        onPressDown: if (screen.items[screen.activeIndex] === "back") Nav.openBubble("advancedSettings")
+        onClick: if (screen.items[screen.activeIndex] === "back") Nav.openBubble("advancedSettings")
     }
 
     // Swiper: slide height (480 - 7 x 16) / 8 = 46, pitch 62; the active slide centred; style top -4px,

@@ -11,7 +11,7 @@ Item {
 
     GestureHandler {
         enabled: !Nav.bubbleInterceptsGesture
-        onPressDown: {
+        onClick: {
             Nav.setScreen(Nav.prev || "profileHome")
             Nav.setBubbleDisplay({ visible: true, component: "advancedSettings" })
         }

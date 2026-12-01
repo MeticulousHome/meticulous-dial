@@ -29,7 +29,7 @@ Item {
 
     GestureHandler {
         enabled: screen.inBubble ? Nav.bubbleInterceptsGesture : !Nav.bubbleInterceptsGesture
-        onPressDown: screen.back()
+        onClick: screen.back()
     }
 
     // The outer flex box: the panel's size, 20 px right and down.

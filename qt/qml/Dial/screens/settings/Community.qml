@@ -145,7 +145,7 @@ Item {
             const max = screen.mode === "disconnect" ? 1 : screen.actions.length - 1
             screen.activeAction = Math.min(screen.activeAction + 1, max)
         }
-        onPressDown: {
+        onClick: {
             if (screen.busy) return
             if (screen.mode === "connected-success") {
                 screen.mode = "overview"
