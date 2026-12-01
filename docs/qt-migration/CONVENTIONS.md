@@ -89,7 +89,8 @@ dropped frames, in every animation.
   and the sleep screens, which are dark in both themes.
 - Pictures drawn for a black background (icons, Lottie, PNG) come from `Theme.asset(path)`, which picks their
   twin in `assets/light`. After adding or changing one, or a light color, run
-  `qt/tools/theme/bake_light_assets.py` (its header has the command).
+  `qt/tools/theme/bake_light_assets.py` (its header has the command). White becomes `text`, except in the boot
+  animations (`lottie/ready-*`), where it becomes `brandRed`, as in the kernel's logo and psplash before them.
 - Animations: same durations and curves. CSS `ease` = `Easing.Bezier` with `Motion.EASE`; keyframes with
   `Motion.keyframes`; the springs with `Motion.spring`. Prefer `Behavior`/`NumberAnimation` on numbers that
   drive `x`, `y`, `scale`, `opacity`, `rotation` (all cheap on the GPU).

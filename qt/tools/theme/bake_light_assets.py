@@ -42,6 +42,13 @@ def token(name):
     return rgb(m.group(1))
 
 
+def brand(name):
+    m = re.search(r'property color %s: "(#[0-9A-Fa-f]{6})"' % name, THEME)
+    if not m:
+        raise SystemExit(f"Theme.qml has no color named {name}")
+    return rgb(m.group(1))
+
+
 def mix(a, b, k):
     return tuple(round(x + (y - x) * k) for x, y in zip(a, b))
 
@@ -83,12 +90,12 @@ def svg(path, table=COLORS):
     return re.sub(r'((?:fill|stroke|stop-color)=")([^"]*)"', one, (ASSETS / path).read_text())
 
 
-def lottie(path):
+def lottie(path, table=COLORS):
     # The key order is kept: rlottie's parser reads some objects in order.
     doc = json.loads((ASSETS / path).read_text())
 
     def value(k):
-        return [round(x / 255, 6) for x in recolor(tuple(round(x * 255) for x in k[:3]))] + k[3:]
+        return [round(x / 255, 6) for x in recolor(tuple(round(x * 255) for x in k[:3]), table)] + k[3:]
 
     def walk(o):
         if isinstance(o, dict):
@@ -123,6 +130,10 @@ def over_paper(full, light):
 
 
 WIFI = {**COLORS, (0, 0, 0): token("gray3")}     # the arcs over the level
+# The boot (the waiting dot, the logo and "hello."): in the brand's red, as the kernel's logo and psplash
+# before it.
+BOOT = {**COLORS, (255, 255, 255): brand("brandRed")}
+BOOT_LOTTIES = {"lottie/ready-loading.json", "lottie/ready-1.json", "lottie/ready-2.json"}
 # Not the sleep screens' (the rest of icons/idle-*, idle-metcat): they are dark in both themes.
 ICONS = ["plus", "download", "clock", "profile-globe-alt", "brew-barometer-steps", "brew-cup", "brew-cup-arrow",
          "brew-drip-tray"]
@@ -130,7 +141,8 @@ ICONS += sorted(p.stem for p in (ASSETS / "icons").glob("profile-kb-*.svg"))
 
 baked = {f"icons/{name}.svg": svg(f"icons/{name}.svg") for name in ICONS}
 baked |= {f"icons/wifi-level-{n}.svg": svg(f"icons/wifi-level-{n}.svg", WIFI) for n in range(1, 5)}
-baked |= {p: lottie(p) for p in sorted(f"lottie/{f.name}" for f in (ASSETS / "lottie").glob("*.json") if f.stem != "idle-metcat")}
+baked |= {p: lottie(p, BOOT if p in BOOT_LOTTIES else COLORS)
+           for p in sorted(f"lottie/{f.name}" for f in (ASSETS / "lottie").glob("*.json") if f.stem != "idle-metcat")}
 baked |= {p: png(p, over_paper(GREEN, COLORS[GREEN])) for p in sorted(f"images/{f.name}" for f in (ASSETS / "images").glob("brew-*.png"))}
 baked["icons/idle-scale-weight.png"] = png("icons/idle-scale-weight.png", over_paper(BLUE, BLUE))
 baked["icons/idle-scale-overlay.png"] = png("icons/idle-scale-overlay.png", lambda p: PAPER)
