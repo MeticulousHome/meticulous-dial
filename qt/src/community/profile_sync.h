@@ -40,7 +40,11 @@ inline constexpr char kProfileSyncChangePrefix[] = "community-sync:";
 constexpr qint64 kProfileSyncActiveSeconds = 30;       // while someone is using the machine
 constexpr qint64 kProfileSyncIdleSeconds = 300;        // otherwise
 constexpr qint64 kProfileSyncActivityWindowSeconds = 30 * 60;
-constexpr qint64 kProfileSyncOffRecheckSeconds = 30 * 60;   // sync off, or a Community without it
+// Sync off, or a Community without it. A brew or a profile edit brings the next check forward to 30 s,
+// so turning sync on reaches a machine in use quickly.
+constexpr qint64 kProfileSyncOffRecheckSeconds = 15 * 60;
+constexpr qint64 kProfileSyncTickBudgetSeconds = 20;   // then yield to the shot uploader
+inline constexpr char kZeroAuthorId[] = "00000000-0000-0000-0000-000000000000";
 constexpr qint64 kProfileSyncMaxBackoffSeconds = 300;
 constexpr qint64 kMaxDeliveryResponseBytes = 12 * 1024 * 1024;
 constexpr qint64 kMaxMachineProfileListBytes = 16 * 1024 * 1024;
@@ -59,6 +63,10 @@ QString profileChangeIdempotencyKey(const QString &installationId, const QString
 // Fields the machine would otherwise randomize (picture, accent colour, author ids), taken from the
 // machine's current copy when the delivery lacks them.
 JsonValue fillFromMachineCopy(JsonValue delivered, const JsonValue *machineCopy);
+// The defaults the machine backend adds when it loads profiles at boot (normalize_loaded_profile):
+// author "", author_id the zero id when missing or empty, stages [] and a key on every stage. Applied
+// before saving so a reboot does not rewrite a delivered profile into a "machine edit".
+JsonValue withMachineBootDefaults(JsonValue profile);
 // The espresso profiles of /api/v1/profile/list?full=true: id -> profile. Pour Over and entries
 // without an id are skipped. nullopt when the body is not a list.
 std::optional<QHash<QString, JsonValue>> parseMachineProfileList(const JsonValue &value);
@@ -138,6 +146,7 @@ private:
     std::optional<QString> ensurePass(HttpClient &http, const SigningIdentity &identity, Step *step);
     std::optional<QHash<QString, JsonValue>> fetchMachineProfiles(HttpClient &http);
     std::optional<JsonValue> fetchMachineProfile(HttpClient &http, const QString &id, bool *missing);
+    void resetBaseline();
     Step uploadChanges(HttpClient &http, const SigningIdentity &identity, const QString &pass,
                        const QHash<QString, JsonValue> &machine);
     Step uploadChange(HttpClient &http, const SigningIdentity &identity, const QString &pass, const QString &id,

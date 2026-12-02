@@ -150,7 +150,7 @@ contract test runs the C++ driver with `DIAL_PROFILE_SYNC=off`). Code:
 
 - Off until the member turns on **Sync Brew Profiles from anywhere** for this
   machine on Community. While off, the Dial asks for a `profiles:sync` pass
-  every 30 minutes (one signed request) and touches nothing on the machine.
+  every 15 minutes, or 30 s after a brew or a profile edit (one signed request), and touches nothing on the machine.
 - When on: every 30 s while the machine is in use (a brew uploaded, a profile
   edit, extraction) and every 5 minutes otherwise, the Dial reads the
   machine's espresso profiles (`/api/v1/profile/list?full=true`), uploads
@@ -170,3 +170,8 @@ contract test runs the C++ driver with `DIAL_PROFILE_SYNC=off`). Code:
   uploader's).
 - Checksum: Community's `profileContentChecksum`, ported in
   `profileChecksum()` and pinned by `qt/tests/test-vectors/profile-checksum-v1.json`.
+- Before saving, the Dial applies the backend's boot defaults
+  (`withMachineBootDefaults`: author, the zero author id, stage keys) so a
+  reboot does not turn a delivery into a "machine edit". Profiles are read
+  through `/api/v1/profile/list?full=true` because `/profile/get/{id}` only
+  matches hex ids.

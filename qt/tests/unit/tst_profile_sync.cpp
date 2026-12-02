@@ -277,9 +277,11 @@ private slots:
         // The member edits on the Dial between the scan and the delivery: the list still shows the
         // synced copy, the pre-save read sees the edit.
         const QByteArray mine = "{\"id\":\"slot-1\",\"name\":\"Bloom\",\"stages\":[{\"name\":\"Mine\"}]}";
-        http.handler = [this, mine](const Recorded &r) {
-            if (r.path.startsWith(QLatin1String("/api/v1/profile/get/")))
-                return FakeHttp::reply(200, mine);
+        int lists = 0;
+        http.handler = [this, mine, &lists](const Recorded &r) {
+            // First list read (the scan) shows the synced copy; the pre-save read sees the edit.
+            if (r.path.startsWith(QLatin1String("/api/v1/profile/list")) && ++lists >= 2)
+                return FakeHttp::reply(200, "[" + mine + "]");
             return route(r);
         };
         m_poll = delivery("update");
@@ -297,9 +299,10 @@ private slots:
         http.handler = [this](const Recorded &r) { return route(r); };
         tickDue(*sync, http);
         const QByteArray mine = "{\"id\":\"slot-1\",\"name\":\"Bloom\",\"stages\":[{\"name\":\"Mine\"}]}";
-        http.handler = [this, mine](const Recorded &r) {
-            if (r.path.startsWith(QLatin1String("/api/v1/profile/get/")) && http_saved == 0)
-                return FakeHttp::reply(200, mine);
+        int lists = 0;
+        http.handler = [this, mine, &lists](const Recorded &r) {
+            if (r.path.startsWith(QLatin1String("/api/v1/profile/list")) && ++lists == 2 && http_saved == 0)
+                return FakeHttp::reply(200, "[" + mine + "]");
             if (r.path == QLatin1String("/api/v1/profile/save"))
                 ++http_saved;
             return route(r);
@@ -418,6 +421,78 @@ private slots:
         tickDue(*sync, http);
         QVERIFY(sync->notBefore() > start);
         QCOMPARE(*sync->status().lastError, QStringLiteral("profile_sync_pass_failed"));
+    }
+
+    // Backend fact (meticulous-backend crates/profile/src/profiles.rs normalize_loaded_profile): at boot
+    // the machine adds author "", the zero author_id and a key on every stage, then re-saves.
+    void aRebootDoesNotTurnADeliveryIntoAMachineEdit()
+    {
+        auto sync = make();
+        FakeHttp http;
+        http.handler = [this](const Recorded &r) { return route(r); };
+        tickDue(*sync, http);   // baseline
+        m_poll = delivery("update", false, "{\"id\":\"slot-1\",\"name\":\"Bloom\",\"stages\":[{\"name\":\"Brew\"}]}");
+        tickDue(*sync, http);
+        QCOMPARE(http.matching(QStringLiteral("/api/v1/profile/save")).size(), 1);
+        // Reboot: apply the backend's normalisation to what it stored.
+        JsonValue stored = json(m_machine.value(QStringLiteral("slot-1")));
+        QVERIFY(stored.get(QStringLiteral("author")));
+        QCOMPARE(*stored[QStringLiteral("author_id")].asString(), QString::fromLatin1(kZeroAuthorId));
+        QVERIFY(stored[QStringLiteral("stages")].at(0).get(QStringLiteral("key")));
+        const QByteArray before = m_machine.value(QStringLiteral("slot-1"));
+        m_machine[QStringLiteral("slot-1")] = withMachineBootDefaults(stored).toJson(false);
+        QCOMPARE(profileChecksum(json(m_machine.value(QStringLiteral("slot-1")))), profileChecksum(json(before)));
+        m_poll = "{\"enabled\":true,\"delivery\":null}";
+        http.requests.clear();
+        tickDue(*sync, http);
+        QVERIFY(http.matching(QLatin1String(kProfileSyncChangesPath)).isEmpty());
+    }
+
+    void turningSyncOffAndOnTakesAFreshBaseline()
+    {
+        auto sync = make();
+        FakeHttp http;
+        http.handler = [this](const Recorded &r) { return route(r); };
+        tickDue(*sync, http);   // baseline
+        m_poll = "{\"enabled\":false,\"delivery\":null}";
+        tickDue(*sync, http);   // the member turned sync off
+        QVERIFY(!sync->stateSnapshot().baselined);
+        m_machine[QStringLiteral("slot-1")] = kEdited;   // edited while off
+        m_poll = "{\"enabled\":true,\"delivery\":null}";
+        http.requests.clear();
+        tickDue(*sync, http);   // back on: baseline again, upload nothing
+        QVERIFY(http.matching(QLatin1String(kProfileSyncChangesPath)).isEmpty());
+        QVERIFY(sync->stateSnapshot().baselined);
+    }
+
+    void anUninstallableDeliveryIsReportedNotRetriedForever()
+    {
+        auto sync = make();
+        FakeHttp http;
+        http.handler = [this](const Recorded &r) { return route(r); };
+        tickDue(*sync, http);
+        m_poll = "{\"enabled\":true,\"delivery\":{\"id\":\"11111111-2222-4333-8444-555555555555\",\"op\":\"upsert\",\"mode\":\"update\",\"machineProfileId\":\"slot-1\",\"profileJson\":{\"id\":\"other\"}}}";
+        tickDue(*sync, http);
+        const auto reports = http.matching(QLatin1String(kProfileSyncDeliveriesPath));
+        QCOMPARE(reports.size(), 1);
+        QCOMPARE(*json(reports.first().body)[QStringLiteral("status")].asString(), QStringLiteral("refused"));
+    }
+
+    void aReplayedEditIsRetriedNotDropped()
+    {
+        auto sync = make();
+        FakeHttp http;
+        http.handler = [this](const Recorded &r) { return route(r); };
+        tickDue(*sync, http);
+        m_machine[QStringLiteral("slot-1")] = kEdited;
+        http.handler = [this](const Recorded &r) {
+            if (r.path == QLatin1String(kProfileSyncChangesPath))
+                return FakeHttp::reply(409, "{\"error\":\"replayed_request\"}");
+            return route(r);
+        };
+        tickDue(*sync, http);
+        // Not recorded as synced: the next tick sends it again.
+        QCOMPARE(sync->stateSnapshot().profiles.value(QStringLiteral("slot-1")).checksum, profileChecksum(json(kRecipe)));
     }
 
     void stateSurvivesARestart()

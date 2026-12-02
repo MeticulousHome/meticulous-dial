@@ -175,6 +175,31 @@ JsonValue fillFromMachineCopy(JsonValue delivered, const JsonValue *machineCopy)
     return delivered;
 }
 
+JsonValue withMachineBootDefaults(JsonValue profile)
+{
+    if (!profile.isObject())
+        return profile;
+    if (!profile.get(QStringLiteral("author")))
+        profile.insert(QStringLiteral("author"), JsonValue::string(QString()));
+    const JsonValue *authorId = profile.get(QStringLiteral("author_id"));
+    if (!authorId || (authorId->isString() && authorId->stringRef().isEmpty()))
+        profile.insert(QStringLiteral("author_id"), JsonValue::string(QString::fromLatin1(kZeroAuthorId)));
+    const JsonValue *stages = profile.get(QStringLiteral("stages"));
+    if (!stages) {
+        profile.insert(QStringLiteral("stages"), JsonValue::array());
+    } else if (stages->isArray()) {
+        JsonValue keyed = JsonValue::array();
+        for (int i = 0; i < stages->size(); ++i) {
+            JsonValue stage = stages->at(i);
+            if (stage.isObject() && !stage.get(QStringLiteral("key")))
+                stage.insert(QStringLiteral("key"), JsonValue::string(crypto::newUuid()));
+            keyed.append(stage);
+        }
+        profile.insert(QStringLiteral("stages"), keyed);
+    }
+    return profile;
+}
+
 std::optional<QHash<QString, JsonValue>> parseMachineProfileList(const JsonValue &value)
 {
     if (!value.isArray())
@@ -422,13 +447,7 @@ std::optional<QString> ProfileSync::ensurePass(HttpClient &http, const SigningId
     m_config.serverTime(response);
     if (response.status == 403 || response.status == 400 || response.status == 404) {
         // Sync is off for this machine (403), or this Community predates profile sync (400/404).
-        ProfileSyncState state = stateSnapshot();
-        if (state.enabled || state.baselined) {
-            state.enabled = false;
-            state.baselined = false;
-            state.profiles.clear();
-            persist(state);
-        }
+        resetBaseline();
         *step = Step::Off;
         return std::nullopt;
     }
@@ -464,24 +483,29 @@ std::optional<QHash<QString, JsonValue>> ProfileSync::fetchMachineProfiles(HttpC
 
 std::optional<JsonValue> ProfileSync::fetchMachineProfile(HttpClient &http, const QString &id, bool *missing)
 {
+    // Read through the full list: /api/v1/profile/get/{id} only matches hex-and-dash ids on both backends.
     *missing = false;
-    HttpRequest request;
-    request.url = m_config.machineBase;
-    request.target = idTarget(id);
-    request.maxBodyBytes = kMaxDeliveryResponseBytes;
-    const HttpResponse response = http.send(request);
-    if (!response.received)
+    const auto profiles = fetchMachineProfiles(http);
+    if (!profiles)
         return std::nullopt;
-    if (response.status == 404) {
+    const auto found = profiles->constFind(id);
+    if (found == profiles->constEnd()) {
         *missing = true;
         return std::nullopt;
     }
-    if (!response.isSuccess() || response.bodyCut || response.bodyFailed)
-        return std::nullopt;
-    const auto parsed = parseJson(response.body);
-    if (!parsed || !parsed->isObject())
-        return std::nullopt;
-    return parsed;
+    return found.value();
+}
+
+void ProfileSync::resetBaseline()
+{
+    clearPass();
+    ProfileSyncState state = stateSnapshot();
+    if (state.enabled || state.baselined || !state.profiles.isEmpty()) {
+        state.enabled = false;
+        state.baselined = false;
+        state.profiles.clear();
+        persist(state);
+    }
 }
 
 bool ProfileSync::signedPost(HttpClient &http, const SigningIdentity &identity, const QString &pass,
@@ -539,8 +563,10 @@ ProfileSync::Step ProfileSync::uploadChanges(HttpClient &http, const SigningIden
         noteActivity();
 
     int sent = 0;
+    const qint64 started = m_config.clock();
+    const auto overBudget = [&] { return m_config.clock() - started >= kProfileSyncTickBudgetSeconds; };
     for (const QString &id : changed) {
-        if (sent++ >= kMaxChangeUploadsPerTick)
+        if (sent++ >= kMaxChangeUploadsPerTick || overBudget())
             return Step::Again;
         const auto entry = machine.constFind(id);
         const Step step = uploadChange(http, identity, pass, id, &entry.value());
@@ -548,7 +574,7 @@ ProfileSync::Step ProfileSync::uploadChanges(HttpClient &http, const SigningIden
             return step;
     }
     for (const QString &id : removed) {
-        if (sent++ >= kMaxChangeUploadsPerTick)
+        if (sent++ >= kMaxChangeUploadsPerTick || overBudget())
             return Step::Again;
         const Step step = uploadChange(http, identity, pass, id, nullptr);
         if (step != Step::Done)
@@ -597,7 +623,7 @@ ProfileSync::Step ProfileSync::uploadChange(HttpClient &http, const SigningIdent
         return Step::Failed;
 
     if (response.status == 403) {
-        clearPass();
+        resetBaseline();   // sync was turned off: the next time it is on starts from a fresh baseline
         return Step::Off;
     }
     if (response.status == 401) {
@@ -620,7 +646,8 @@ ProfileSync::Step ProfileSync::uploadChange(HttpClient &http, const SigningIdent
         persist(next);
         return Step::Done;
     }
-    if (response.status >= 400 && response.status < 500 && response.status != 408 && response.status != 429) {
+    if (response.status >= 400 && response.status < 500 && response.status != 408 && response.status != 409 &&
+        response.status != 429) {
         // Community refused this body for good: do not resend it every tick.
         qWarning("[ProfileSync] change_rejected id=%s status=%d", qUtf8Printable(id), response.status);
         if (profile)
@@ -663,7 +690,7 @@ ProfileSync::Step ProfileSync::pollAndDeliver(HttpClient &http, const SigningIde
         return Step::Failed;
     }
     if ((*parsed)[QStringLiteral("enabled")].asBool() == false) {
-        clearPass();
+        resetBaseline();
         return Step::Off;
     }
     if ((*parsed)[QStringLiteral("retry")].asBool() == true)
@@ -678,9 +705,15 @@ ProfileSync::Step ProfileSync::pollAndDeliver(HttpClient &http, const SigningIde
     const bool force = delivery[QStringLiteral("force")].asBool().value_or(false);
     const auto version = delivery[QStringLiteral("communityVersionId")].asString();
     const JsonValue &recipe = delivery[QStringLiteral("profileJson")];
-    if (!id || !slot || !mode || !recipe.isObject() || stringField(recipe, "id") != slot) {
+    if (!id) {
         fail(QStringLiteral("profile_sync_delivery_invalid"), std::nullopt);
         return Step::Failed;
+    }
+    if (!slot || !mode || !recipe.isObject() || stringField(recipe, "id") != slot) {
+        // Never retry a delivery that can never be installed: report it so the queue moves.
+        return report(http, identity, pass, *id, QStringLiteral("refused"), std::nullopt,
+                      QStringLiteral("invalid_delivery"))
+                   ? Step::Again : Step::Failed;
     }
     noteActivity();
     if (m_extracting.load())
@@ -706,9 +739,17 @@ ProfileSync::Step ProfileSync::pollAndDeliver(HttpClient &http, const SigningIde
             return report(http, identity, pass, *id, QStringLiteral("conflict"), machineChecksum, std::nullopt)
                        ? Step::Again : Step::Failed;
         }
+        if (alreadyThere) {
+            // The machine already holds this recipe (e.g. saved by the browser): no write needed.
+            ProfileSyncState next = stateSnapshot();
+            next.profiles.insert(*slot, SyncedProfile{machineChecksum, version});
+            persist(next);
+            return report(http, identity, pass, *id, QStringLiteral("delivered"), machineChecksum, std::nullopt)
+                       ? Step::Again : Step::Failed;
+        }
     }
 
-    const JsonValue toSave = fillFromMachineCopy(recipe, current ? &*current : nullptr);
+    const JsonValue toSave = withMachineBootDefaults(fillFromMachineCopy(recipe, current ? &*current : nullptr));
     HttpRequest save;
     // One line, so scripts/check-backend-contract.mjs reads the method with the path.
     save.method = "POST"; save.url = urlWithPath(m_config.machineBase, QStringLiteral("/api/v1/profile/save"));
@@ -725,7 +766,10 @@ ProfileSync::Step ProfileSync::pollAndDeliver(HttpClient &http, const SigningIde
     if (!saved.isSuccess()) {
         QString reason = QString::fromUtf8(saved.body.left(400)).trimmed();
         if (const auto body = parseJson(saved.body)) {
-            if (const auto error = stringField(*body, "error"))
+            // The Rust backend: {"error":"failed to save profile","cause":"Image file too large"}.
+            if (const auto cause = stringField(*body, "cause"))
+                reason = *cause;
+            else if (const auto error = stringField(*body, "error"))
                 reason = *error;
             else if (const auto message = stringField(*body, "message"))
                 reason = *message;
@@ -762,7 +806,7 @@ bool ProfileSync::report(HttpClient &http, const SigningIdentity &identity, cons
     if (!signedPost(http, identity, pass, path, body.toJson(false), QByteArray(), &response))
         return false;
     // Recorded, already recorded, or no longer pending: all mean "move on".
-    if (response.isSuccess() || response.status == 404 || response.status == 409)
+    if (response.isSuccess() || response.status == 400 || response.status == 404 || response.status == 409)
         return true;
     if (response.status == 401)
         clearPass();

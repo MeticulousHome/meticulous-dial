@@ -75,6 +75,10 @@ QtObject {
         // The manual profile is not in the catalog: the backend hides it and the dial saves it from the
         // setup flow itself.
         if (event && event.profile_id === Constants.MANUAL_MODE_PROFILE_ID) return
+        // A profile edited at the machine: remote profile sync checks every 30 s for a while.
+        if (String((event && event.change_id) || "").indexOf("community-sync:") !== 0 &&
+                typeof Community.noteActivity === "function")
+            Community.noteActivity()
         Profiles.onProfileEvent(event)
     }
 
