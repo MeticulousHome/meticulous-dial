@@ -12,6 +12,7 @@
 #include "diagnostics.h"
 #include "http.h"
 #include "model.h"
+#include "profile_sync.h"
 
 #include <QMutex>
 #include <QString>
@@ -71,6 +72,11 @@ public:
     bool historyScanIsDue();
     void scheduleNextHistoryScan(qint64 delaySeconds);
     void scheduleWorkerAfter(qint64 delaySeconds);
+
+    // For remote profile sync: the pairing's signing identity (nullopt when not paired or paused) and
+    // the server clock from its Community responses.
+    std::optional<SigningIdentity> signingIdentity() const;
+    void noteServerTime(const HttpResponse &response) { updateServerClock(response); }
 
     PersistentState persistentSnapshot() const;
     VolatileState volatileSnapshot() const;

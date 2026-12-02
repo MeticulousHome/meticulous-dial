@@ -18,6 +18,10 @@
 //   disconnect()               -> operationFinished("disconnect", error)        (revokes on the server)
 //   factoryResetLocal()        "" or the error (synchronous: the factory reset waits for it)
 //   scanHistory()              "" or the error (asks for a history scan at the next tick)
+//   profileSync           QVariantMap: enabled, waiting (machine edits not yet uploaded), lastSyncAt, lastError.
+//                         Remote profile sync (community/profile_sync.h); off until the member turns it on.
+//   noteActivity()             someone is using the machine: profile sync checks every 30 s for a while
+//   setExtracting(bool)        the machine is brewing: profile deliveries wait
 
 #include <QObject>
 #include <QThreadPool>
@@ -31,6 +35,7 @@
 
 namespace community {
 class UploadService;
+class ProfileSync;
 struct UploadStatus;
 }
 class CommunityWorker;
@@ -39,6 +44,7 @@ class Community : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QVariantMap status READ status NOTIFY statusChanged)
+    Q_PROPERTY(QVariantMap profileSync READ profileSync NOTIFY profileSyncChanged)
 
 public:
     // defaultMachineBase: the backend the uploader reads the history from when MACHINE_API_BASE is not
@@ -47,12 +53,15 @@ public:
     ~Community() override;
 
     QVariantMap status() const { return m_status; }
+    QVariantMap profileSync() const { return m_profileSyncStatus; }
 
     Q_INVOKABLE void beginEnrollment(const QString &machineSerial);
     Q_INVOKABLE void setUploadPaused(bool paused);
     Q_INVOKABLE void disconnect();
     Q_INVOKABLE QString factoryResetLocal();
     Q_INVOKABLE QString scanHistory();
+    Q_INVOKABLE void noteActivity();
+    Q_INVOKABLE void setExtracting(bool extracting);
 
     // Where the uploader keeps its files: $CONFIG_PATH, else /meticulous-user/config, else (a development
     // machine without /meticulous-user) <temp>/meticulous-dial-config, plus /community-upload.
@@ -60,6 +69,7 @@ public:
 
 signals:
     void statusChanged();
+    void profileSyncChanged();
     void enrollmentResult(const QVariantMap &result);
     void operationFinished(const QString &op, const QString &error);
 
@@ -70,6 +80,8 @@ private:
     static void stopAtExit();
 
     std::unique_ptr<community::UploadService> m_service;
+    std::unique_ptr<community::ProfileSync> m_profileSync;
+    QVariantMap m_profileSyncStatus;
     QString m_unavailableError;
     QVariantMap m_status;
     std::unique_ptr<community::UploadStatus> m_lastStatus;

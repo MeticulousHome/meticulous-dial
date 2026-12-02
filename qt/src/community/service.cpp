@@ -115,6 +115,15 @@ void UploadService::publishStatusLocked()
     m_status = status;
 }
 
+std::optional<SigningIdentity> UploadService::signingIdentity() const
+{
+    QMutexLocker locker(&m_mutex);
+    if (!m_persistent.keyId || !m_persistent.keyVersion || !m_persistent.authorizationId || m_persistent.paused)
+        return std::nullopt;
+    return SigningIdentity{m_persistent.installationId, *m_persistent.authorizationId, *m_persistent.keyId,
+                           *m_persistent.keyVersion, m_persistent.privateSeed, now() + m_volatile.clockOffsetSeconds};
+}
+
 PersistentState UploadService::persistentSnapshot() const
 {
     QMutexLocker locker(&m_mutex);

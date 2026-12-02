@@ -22,6 +22,9 @@ Item {
     readonly property var uploader: SettingsStore.community
     readonly property bool communityAvailable: !!uploader
     readonly property var status: communityAvailable ? uploader.status : null
+    // Remote profile sync: a fifth row only while the member has it on, so the default layout is unchanged.
+    readonly property var profileSync: communityAvailable ? uploader.profileSync : null
+    readonly property bool profileSyncShown: !!(profileSync && profileSync.enabled)
     readonly property bool statusPending: communityAvailable && !status
     readonly property bool connected: !!status && status.connected === true
     // Without the uploader the React hook's query fails: shown here as the unavailable state.
@@ -319,10 +322,11 @@ Item {
                 visible: screen.mode === "overview" && screen.connected
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: 300
-                height: 4 * rowHeight + 3 * 8
+                height: (screen.profileSyncShown ? 5 : 4) * rowHeight + (screen.profileSyncShown ? 4 : 3) * 8
                 readonly property real rowHeight: statusValue.implicitHeight
                 readonly property real valueX: 300 - Math.max(statusValue.implicitWidth, lastValue.implicitWidth,
-                                                              pendingValue.implicitWidth, retryValue.implicitWidth)
+                                                              pendingValue.implicitWidth, retryValue.implicitWidth,
+                                                              screen.profileSyncShown ? profilesValue.implicitWidth : 0)
                 component GridLabel: Text {
                     color: Qt.rgba(231 / 255, 231 / 255, 231 / 255, 0x99 / 255)
                     font.family: Theme.fontRegular
@@ -342,6 +346,16 @@ Item {
                 GridValue { id: pendingValue; y: 2 * (grid.rowHeight + 8); text: screen.status ? String(screen.status.pendingCount) : "" }
                 GridLabel { y: 3 * (grid.rowHeight + 8); text: "Retry state" }
                 GridValue { id: retryValue; y: 3 * (grid.rowHeight + 8); text: screen.readableError(screen.status ? screen.status.lastError : null) }
+                GridLabel { visible: screen.profileSyncShown; y: 4 * (grid.rowHeight + 8); text: "Profiles" }
+                GridValue {
+                    id: profilesValue
+                    visible: screen.profileSyncShown
+                    y: 4 * (grid.rowHeight + 8)
+                    text: !screen.profileSync ? ""
+                        : screen.profileSync.lastError ? "Retrying"
+                        : screen.profileSync.waiting > 0 ? screen.profileSync.waiting + " waiting"
+                        : "Synced"
+                }
             }
 
             // .community-actions: pills, 8 px apart, centred.

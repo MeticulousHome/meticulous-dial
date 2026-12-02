@@ -10,6 +10,7 @@ QtObject {
 
     readonly property bool connected: Socket.connected
     property string _previousStateName: "idle"
+    property bool _previousExtracting: false
 
     // A dispatched report arrived (UploadReportEvent); the bug report feature collects and uploads it.
     signal uploadReport(var event)
@@ -81,6 +82,11 @@ QtObject {
         const previousState = _previousStateName
         if (data) _previousStateName = data.name
         Stats.setStats(data)
+        // Remote profile sync never writes a profile while the machine is brewing.
+        if (Stats.extracting !== _previousExtracting) {
+            _previousExtracting = Stats.extracting
+            if (typeof Community.setExtracting === "function") Community.setExtracting(Stats.extracting)
+        }
         const name = data ? data.name : undefined
         if (previousState === name) return
 

@@ -31,6 +31,7 @@ set(DIAL_COMMUNITY_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/community/diagnostics.cpp ${CMAKE_CURRENT_SOURCE_DIR}/src/community/diagnostics.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/community/http.cpp ${CMAKE_CURRENT_SOURCE_DIR}/src/community/http.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/community/service.cpp ${CMAKE_CURRENT_SOURCE_DIR}/src/community/service.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/community/profile_sync.cpp ${CMAKE_CURRENT_SOURCE_DIR}/src/community/profile_sync.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/community.cpp ${CMAKE_CURRENT_SOURCE_DIR}/src/community.h
 )
 
