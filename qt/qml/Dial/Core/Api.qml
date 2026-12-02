@@ -154,8 +154,7 @@ QtObject {
                 console.info(message)
                 Sentry.captureMessage(message, {
                     level: "warning",
-                    fingerprint: ["dial-idle-wifi-status-timeout"],
-                    omitDeviceContext: true
+                    fingerprint: ["dial-idle-wifi-status-timeout"]
                 })
             })
         }

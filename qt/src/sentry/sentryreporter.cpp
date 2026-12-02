@@ -197,8 +197,6 @@ sentry_value_t toValue(const QVariant &value, int depth = 0)
 
 void scrubValue(sentry_value_t value, int depth);
 
-constexpr char kOmitDeviceContext[] = "dial_omit_device_context";
-
 struct ObjectScrub {
     sentry_value_t object;
     int depth;
@@ -247,20 +245,6 @@ void scrubValue(sentry_value_t value, int depth)
 
 sentry_value_t beforeSend(sentry_value_t event, sentry_hint_t *, void *)
 {
-    if (sentry_value_is_true(sentry_value_get_by_key(event, kOmitDeviceContext))) {
-        // The SDK has already applied its scope. Keep the explicit message and release metadata,
-        // excluding inherited device tags, breadcrumbs, contexts and installation identifiers.
-        const char *const fields[] = {"event_id", "timestamp", "platform", "release", "dist",
-                                      "environment", "level", "logger", "message", "fingerprint"};
-        sentry_value_t filtered = sentry_value_new_object();
-        for (const char *key : fields) {
-            const sentry_value_t value = sentry_value_get_by_key(event, key);
-            if (sentry_value_get_type(value) != SENTRY_VALUE_TYPE_NULL)
-                sentry_value_set_by_key(filtered, key, sentry_value_incref(value));
-        }
-        sentry_value_decref(event);
-        return filtered;
-    }
     sentry_value_remove_by_key(event, "user");   // sentry-native's installation id; React deletes `user`
     sentry_value_remove_by_key(event, "request");
     sentry_value_remove_by_key(event, "server_name");
@@ -589,8 +573,6 @@ QString captureMessage(const QString &message, const QVariantMap &options)
     const QByteArray utf8 = text.toUtf8();
     sentry_value_t event = sentry_value_new_message_event_n(levelFrom(options.value(QStringLiteral("level")).toString()),
                                                             "qml", 3, utf8.constData(), size_t(utf8.size()));
-    if (options.value(QStringLiteral("omitDeviceContext")).toBool())
-        sentry_value_set_by_key(event, kOmitDeviceContext, sentry_value_new_bool(true));
     const QVariantList fingerprint = options.value(QStringLiteral("fingerprint")).toList();
     if (!fingerprint.isEmpty()) {
         sentry_value_t list = sentry_value_new_list();

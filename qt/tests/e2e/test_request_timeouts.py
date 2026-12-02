@@ -31,6 +31,8 @@ LOAD = "/api/v1/profile/load"
 START = "/api/v1/action/start"
 BLOCKER = "/test/connection"
 PROFILE = {"id": "fake-espresso", "name": "Fake espresso"}
+SENTRY_MACHINE = {"serial": "SW239-LOCAL-FIXTURE", "image_version": "2026M0001-beta",
+                  "image_build_channel": "beta", "firmware": "fixture-firmware"}
 
 
 class FakeBackend(ThreadingHTTPServer):
@@ -140,6 +142,7 @@ def isolated_dial(tmp_path, request):
         binary = os.environ.get("DIAL_QT_BINARY", str(QT / "build/amd64/meticulous-dial-qt"))
         env = {**os.environ, "DIAL_EXTERNAL_SERVICES": "0", "DIAL_SENTRY_DSN": "", "CONFIG_PATH": str(tmp_path)}
         if getattr(request, "param", None) == "sentry":
+            backend.responses["/api/v1/machine"] = (200, json.dumps(SENTRY_MACHINE).encode(), 0)
             env.update(DIAL_SENTRY_DSN=f"http://0123456789abcdef0123456789abcdef@127.0.0.1:{backend.server_port}/8",
                        DIAL_SENTRY_DATABASE=str(tmp_path / "sentry"), DIAL_PERFORMANCE_DISABLE="1")
         command = [binary, "--api", f"http://127.0.0.1:{backend.server_port}",
@@ -211,15 +214,23 @@ def test_idle_wifi_timeout_reports_once_until_a_valid_status_returns(isolated_di
 
     Api.getIdleWiFiStatus defines the five-second deadline. The prior generic console error had
     no dedicated Sentry warning. A healthy poll and a disconnected transport must not report one.
-    Repeated deadlines and invalid Wi-Fi status do not re-arm the warning. Capture the actual
-    Sentry envelopes locally to check that device scope and breadcrumbs do not accompany it.
+    Repeated deadlines and invalid Wi-Fi status do not re-arm the warning. The previous special
+    filtering lost the serial needed to correlate the warning with a machine. Verify in the actual
+    envelopes that standard machine tags survive and the Wi-Fi data and raw breadcrumb values do not.
     """
     screen, backend = isolated_dial
     assert js(screen, "Sentry.enabled") == "true", "This case requires a Dial build with Sentry"
-    serial = "SW239-LOCAL-FIXTURE"
-    breadcrumb = "local scope fixture warning"
-    js(screen, f'Sentry.setDeviceInfo({{serial: "{serial}"}}); console.warn("{breadcrumb}"); '
-               'Sentry.captureMessage("local scope control")')
+    wait_for(lambda: js(screen, "Device.info && Device.info.serial") == SENTRY_MACHINE["serial"],
+             "the Dial's device metadata")
+    ssid, password, address = "SW239 fixture network", "SW239-fake-password", "192.0.2.57"
+    breadcrumb = f'local fixture ssid="{ssid}" password={password} from {address}'
+    js(screen, f"console.warn({json.dumps(breadcrumb)})")
+    reply_ssid, reply_password, reply_address = "SW239 reply network", "SW239-reply-password", "192.0.2.58"
+    wifi_data = {
+        "config": {"apName": reply_ssid, "apPassword": reply_password},
+        "status": {"connected": True, "connection_name": reply_ssid, "ips": [reply_address]},
+    }
+    wifi_reply = (200, json.dumps(wifi_data).encode(), 0)
 
     def message(event):
         return event.get("message", {}).get("formatted", "")
@@ -236,11 +247,7 @@ def test_idle_wifi_timeout_reports_once_until_a_valid_status_returns(isolated_di
         wait_for(lambda: backend.count(WIFI) > before, "the idle Wi-Fi GET")
         wait_for(lambda: js(screen, "Api._idleWiFiRequest === null") == "true", "the poll outcome")
 
-    control = wait_for(lambda: next((event for event in backend.events()
-                                     if message(event) == "local scope control"), None), "the Sentry control event")
-    assert control["tags"]["serial"] == serial
-    assert any(crumb["message"] == breadcrumb for crumb in control["breadcrumbs"])
-
+    backend.responses[WIFI] = wifi_reply
     new_clock_poll()
     assert reports() == []
     backend.responses[WIFI] = (None, b"", 0)
@@ -260,6 +267,7 @@ def test_idle_wifi_timeout_reports_once_until_a_valid_status_returns(isolated_di
     new_clock_poll()
     assert len(reports()) == 1
     blocked.set()
+    backend.responses[WIFI] = wifi_reply
     new_clock_poll()
 
     backend.block(WIFI)
@@ -270,7 +278,20 @@ def test_idle_wifi_timeout_reports_once_until_a_valid_status_returns(isolated_di
         assert event["level"] == "warning"
         assert event["fingerprint"] == ["dial-idle-wifi-status-timeout"]
         assert event["release"].startswith("meticulous-dial-qt@")
-        assert set(event).isdisjoint({"tags", "user", "request", "server_name", "breadcrumbs", "contexts", "extra"})
+        assert event["environment"] == "production"
+        tags = event["tags"]
+        assert tags["dial-runtime"] == "qt"
+        assert tags["dial-version"] == event["release"].split("@", 1)[1]
+        assert tags["serial"] == SENTRY_MACHINE["serial"]
+        assert tags["build-version"] == SENTRY_MACHINE["image_version"]
+        assert tags["build-channel"] == SENTRY_MACHINE["image_build_channel"]
+        assert any(crumb["message"] == 'local fixture ssid="[Filtered]" password=[Filtered] from [ip]'
+                   for crumb in event["breadcrumbs"])
+        assert set(event).isdisjoint({"user", "request", "server_name"})
+        assert not event.get("extra") and "wifi" not in event.get("contexts", {})
+        payload = json.dumps(event)
+        assert all(value not in payload for value in (ssid, password, address,
+                                                       reply_ssid, reply_password, reply_address))
     assert not any("timeout of 5000ms exceeded" in message(event) for event in backend.events())
 
 
