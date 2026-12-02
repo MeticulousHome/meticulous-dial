@@ -8,6 +8,7 @@ import json
 import os
 import socket
 import subprocess
+import sys
 import time
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -22,6 +23,9 @@ from dial import Screen
 from dialctl import DialClient
 
 QT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(QT / "tests/sentry"))
+from fake_sentry import parse_envelope  # noqa: E402
+
 WIFI = "/api/v1/wifi/config"
 LOAD = "/api/v1/profile/load"
 START = "/api/v1/action/start"
@@ -34,6 +38,7 @@ class FakeBackend(ThreadingHTTPServer):
         self.idle_screen = "analog"
         self.gates = {}
         self.responses = {}
+        self._events = []
         self._counts = Counter()
         self._lock = Lock()
         super().__init__(("127.0.0.1", 0), Handler)
@@ -50,6 +55,15 @@ class FakeBackend(ThreadingHTTPServer):
     def count(self, path):
         with self._lock:
             return self._counts[path]
+
+    def events(self):
+        with self._lock:
+            return list(self._events)
+
+    def receive_envelope(self, body):
+        with self._lock:
+            self._events.extend(item["event"] for item in parse_envelope(body)["items"]
+                                if item["header"].get("type") == "event")
 
     def reply(self, path):
         with self._lock:
@@ -88,7 +102,13 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass  # The Dial aborted the request while the fake was blocked.
 
-    do_POST = do_GET
+    def do_POST(self):
+        if self.path != "/api/8/envelope/":
+            return self.do_GET()
+        self.server.receive_envelope(self.rfile.read(int(self.headers["Content-Length"])))
+        self.send_response(200)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def log_message(self, *_args):
         pass
@@ -118,7 +138,10 @@ def isolated_dial(tmp_path, request):
         thread = Thread(target=backend.serve_forever, daemon=True)
         thread.start()
         binary = os.environ.get("DIAL_QT_BINARY", str(QT / "build/amd64/meticulous-dial-qt"))
-        env = {**os.environ, "DIAL_EXTERNAL_SERVICES": "0", "CONFIG_PATH": str(tmp_path)}
+        env = {**os.environ, "DIAL_EXTERNAL_SERVICES": "0", "DIAL_SENTRY_DSN": "", "CONFIG_PATH": str(tmp_path)}
+        if getattr(request, "param", None) == "sentry":
+            env.update(DIAL_SENTRY_DSN=f"http://0123456789abcdef0123456789abcdef@127.0.0.1:{backend.server_port}/8",
+                       DIAL_SENTRY_DATABASE=str(tmp_path / "sentry"), DIAL_PERFORMANCE_DISABLE="1")
         command = [binary, "--api", f"http://127.0.0.1:{backend.server_port}",
                    "--test-port", str(port), "--qml-dir", str(QT / "qml"),
                    "--storage", str(tmp_path / "storage.json"), "--screen", "profileHome"]
@@ -180,6 +203,75 @@ def test_sleep_clock_recovers_from_one_stalled_request(isolated_dial):
     js(screen, 'BackendSettings.data = { idle_screen: "metCat" }')
     wait_for(lambda: backend.count(WIFI) == 2, "a fresh Wi-Fi poll")
     screen.wait_for_text("Ready", timeout_s=2)
+
+
+@pytest.mark.parametrize("isolated_dial", ["sentry"], indirect=True)
+def test_idle_wifi_timeout_reports_once_until_a_valid_status_returns(isolated_dial):
+    """Only a clock request that hits its local deadline should emit this warning.
+
+    Api.getIdleWiFiStatus defines the five-second deadline. The prior generic console error had
+    no dedicated Sentry warning. A healthy poll and a disconnected transport must not report one.
+    Repeated deadlines and invalid Wi-Fi status do not re-arm the warning. Capture the actual
+    Sentry envelopes locally to check that device scope and breadcrumbs do not accompany it.
+    """
+    screen, backend = isolated_dial
+    assert js(screen, "Sentry.enabled") == "true", "This case requires a Dial build with Sentry"
+    serial = "SW239-LOCAL-FIXTURE"
+    breadcrumb = "local scope fixture warning"
+    js(screen, f'Sentry.setDeviceInfo({{serial: "{serial}"}}); console.warn("{breadcrumb}"); '
+               'Sentry.captureMessage("local scope control")')
+
+    def message(event):
+        return event.get("message", {}).get("formatted", "")
+
+    def reports():
+        return [event for event in backend.events() if message(event).startswith("Dial idle Wi-Fi status request")]
+
+    def new_clock_poll():
+        before = backend.count(WIFI)
+        js(screen, "Idle.resetTimer()")
+        screen.wait_for_route("profileHome")
+        js(screen, "Idle.forceIdle()")
+        screen.wait_for_route("idle")
+        wait_for(lambda: backend.count(WIFI) > before, "the idle Wi-Fi GET")
+        wait_for(lambda: js(screen, "Api._idleWiFiRequest === null") == "true", "the poll outcome")
+
+    control = wait_for(lambda: next((event for event in backend.events()
+                                     if message(event) == "local scope control"), None), "the Sentry control event")
+    assert control["tags"]["serial"] == serial
+    assert any(crumb["message"] == breadcrumb for crumb in control["breadcrumbs"])
+
+    new_clock_poll()
+    assert reports() == []
+    backend.responses[WIFI] = (None, b"", 0)
+    new_clock_poll()
+    assert reports() == []
+    del backend.responses[WIFI]
+
+    blocked = backend.block(WIFI)
+    new_clock_poll()
+    wait_for(lambda: len(reports()) == 1, "the first Wi-Fi timeout warning")
+    blocked.set()
+    backend.responses[WIFI] = (200, b'{"status":{}}', 0)
+    new_clock_poll()
+    del backend.responses[WIFI]
+
+    blocked = backend.block(WIFI)
+    new_clock_poll()
+    assert len(reports()) == 1
+    blocked.set()
+    new_clock_poll()
+
+    backend.block(WIFI)
+    new_clock_poll()
+    wait_for(lambda: len(reports()) == 2, "a warning for the timeout after recovery")
+    for event in reports():
+        assert message(event) == "Dial idle Wi-Fi status request timed out after 5000 ms"
+        assert event["level"] == "warning"
+        assert event["fingerprint"] == ["dial-idle-wifi-status-timeout"]
+        assert event["release"].startswith("meticulous-dial-qt@")
+        assert set(event).isdisjoint({"tags", "user", "request", "server_name", "breadcrumbs", "contexts", "extra"})
+    assert not any("timeout of 5000ms exceeded" in message(event) for event in backend.events())
 
 
 def test_profile_load_reply_after_deadline_cannot_start_brew(isolated_dial):

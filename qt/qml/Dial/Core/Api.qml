@@ -1,7 +1,7 @@
 pragma Singleton
 // The machine's REST API: what @meticulous-home/espresso-api 0.15 (src/api/*.ts) calls, over XMLHttpRequest.
 // Every call returns a Promise that resolves with the parsed body of a 2xx answer and rejects otherwise
-// with { status, data, message } (status 0: no answer), as axios does.
+// with { status, data, message } (status 0: no answer), as axios does. Local deadlines add timedOut: true.
 import QtQuick
 import Dial.Native
 
@@ -11,6 +11,7 @@ QtObject {
     readonly property string base: String(Native.apiUrl).replace(/\/$/, "")
     readonly property string v: "/api/v1"
     property var _idleWiFiRequest: null
+    property bool _idleWiFiTimeoutReported: false
 
     function url(path) { return base + path }
 
@@ -20,7 +21,12 @@ QtObject {
     function request(method, path, body, options) {
         options = options || {}
         return new Promise((resolve, reject) => {
-            const timeout = () => reject({ status: 0, data: null, message: "timeout of " + options.timeout + "ms exceeded" })
+            const timeout = () => reject({
+                status: 0,
+                data: null,
+                timedOut: true,
+                message: "timeout of " + options.timeout + "ms exceeded"
+            })
             const complete = (status, text) => {
                 let data = text
                 if (!options.raw && data && data.length) {
@@ -134,9 +140,24 @@ QtObject {
     function getIdleWiFiStatus() {
         // Clock changes can remount the poller while the original request is still queued.
         if (!_idleWiFiRequest) {
-            _idleWiFiRequest = getWiFiStatus({ timeout: 5000, isolated: true })
-            const clear = () => { api._idleWiFiRequest = null }
-            _idleWiFiRequest.then(clear, clear)
+            const timeoutMs = 5000
+            _idleWiFiRequest = getWiFiStatus({ timeout: timeoutMs, isolated: true })
+            _idleWiFiRequest.then(value => {
+                api._idleWiFiRequest = null
+                if (value && !value.error && value.status && typeof value.status.connected === "boolean")
+                    api._idleWiFiTimeoutReported = false
+            }, error => {
+                api._idleWiFiRequest = null
+                if (!error || !error.timedOut || api._idleWiFiTimeoutReported) return
+                api._idleWiFiTimeoutReported = true
+                const message = "Dial idle Wi-Fi status request timed out after " + timeoutMs + " ms"
+                console.info(message)
+                Sentry.captureMessage(message, {
+                    level: "warning",
+                    fingerprint: ["dial-idle-wifi-status-timeout"],
+                    omitDeviceContext: true
+                })
+            })
         }
         return _idleWiFiRequest
     }

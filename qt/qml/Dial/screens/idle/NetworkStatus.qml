@@ -20,6 +20,7 @@ QtObject {
         }, error => {
             if (!network) return
             network._fetching = false
+            if (error && error.timedOut) return // The shared request reports this once until recovery.
             console.error("Error fetching Network Config:", error && error.message ? error.message : error)
         })
     }
