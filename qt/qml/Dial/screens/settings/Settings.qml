@@ -1,6 +1,7 @@
 // "config" of the quick settings (src/components/Settings/Settings.tsx), in the bubble: Device Info,
-// Community (with its connection state), time & date, sounds (toggled here), calibrate scale, Scroll
-// Directions, Advanced Settings, Back. Labels without values until the settings arrive. Unlike the other
+// Community (with its connection state), time & date, sounds (toggled here), brightness (its own screen,
+// only on a backend that has the screen_brightness setting), calibrate scale, Scroll Directions, Advanced
+// Settings, Back. Labels without values until the settings arrive. Unlike the other
 // menus this one never scrolls a long label in the bar.
 import QtQuick
 import Dial
@@ -22,6 +23,7 @@ Item {
         { key: "community", label: "Community" },
         { key: "time_date", label: "time & date" },
         { key: "enable_sounds", label: "sounds" },
+        { key: "screen_brightness", label: "brightness" },
         { key: "calibrate", label: "calibrate scale" },
         { key: "scroll_directions", label: "Scroll Directions" },
         { key: "advanced", label: "Advanced Settings" },
@@ -29,14 +31,20 @@ Item {
     ]
 
     readonly property var options: {
-        if (!settings) return initialSettings
+        // The brightness entry needs a backend that knows the setting (an update or rollback can briefly pair
+        // the Dial with the previous one).
+        const brightnessKnown = !!settings && typeof settings.screen_brightness === "number"
+        const items = initialSettings.filter(item => item.key !== "screen_brightness" || brightnessKnown)
+        if (!settings) return items
         const state = communityStatus ? communityStatus.state : undefined
-        return initialSettings.map(item => {
+        return items.map(item => {
             let label = item.label
             if (item.key === "community")
                 label = "Community: " + (state === "connected" ? "Connected" : state === "upload_paused" ? "Upload paused" : "Not connected")
             else if (item.key === "enable_sounds")
                 label = item.label + ": " + (settings.enable_sounds ? "ENABLED" : "DISABLED")
+            else if (item.key === "screen_brightness")
+                label = item.label + ": " + Math.round(settings.screen_brightness * 100) + "%"
             return { key: item.key, label: label }
         })
     }
@@ -61,6 +69,10 @@ Item {
             case "calibrate":
                 Nav.closeBubble()
                 Nav.setScreen("calibrateScale")
+                break
+            case "screen_brightness":
+                Nav.closeBubble()
+                Nav.setScreen("screenBrightness")
                 break
             case "enable_sounds":
                 if (screen.settings) BackendSettings.update({ enable_sounds: !screen.settings.enable_sounds }).catch(() => {})
