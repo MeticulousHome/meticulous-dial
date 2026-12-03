@@ -38,7 +38,7 @@ QtObject {
         "deviceInfo", "updateChannel", "idleScreenSettings", "manualSetup", "shot_history", "freePour",
         "guidedPourOver", "freePourHistory", "idle", "brewSettings", "experimentalSettings", "scrollDirections",
         "brewComplete", "factoryReset", "helpUsImprove", "reportContactEmail", "shotDataSharingPrompt",
-        "displayAlignment", "unlock"
+        "displayAlignment", "unlock", "screenBrightness"
     ]
 
     readonly property var table: ({
@@ -115,6 +115,7 @@ QtObject {
         // here while the prompt is unanswered.
         shotDataSharingPrompt: { url: s("support/ShotDataSharingPrompt.qml"), bottomStatusHidden: true },
         displayAlignment: { url: s("settings/DisplayAlignment.qml"), bottomStatusHidden: true },
+        screenBrightness: { url: s("settings/ScreenBrightness.qml"), title: "settings", bottomTitle: "brightness", bottomStatusHidden: true },
         unlock: { url: s("misc/UnlockScreen.qml"), bottomStatusHidden: true, ignoreAsPrevious: true }
     })
 
