@@ -1,9 +1,10 @@
 // The screen brightness, a full-screen route opened from Settings: a gauge of 1 to 100 % in steps of 1,
 // from the screen_brightness setting (a fraction of the panel's maximum). Every turn previews the value on
-// the panel at once, through the backlight route's screen_brightness, so the backend fades to it with the
-// same one second curve as every dim and wake. A push saves it; a double push brings the saved brightness
-// back (the same fade). Either way the Dial goes back to the previous screen with Settings open. Leaving
-// any other way counts as a cancel. Until the settings arrive it shows the loading ring and hears nothing.
+// the panel through the backlight route's screen_brightness, straight to it with no fade, so the knob is
+// felt at once; a push saves it (the panel is already there). A double push brings the saved brightness
+// back with the one second curve every dim and wake uses. Either way the Dial goes back to the previous
+// screen with Settings open. Leaving any other way counts as a cancel. Until the settings arrive it shows
+// the loading ring and hears nothing.
 import QtQuick
 import Dial
 
@@ -56,7 +57,12 @@ Item {
         return { send: run => { state.next = run; pump() } }
     }
     function sendBrightness(request) { requests.send(() => Api.setBrightness(request)) }
-    function preview() { sendBrightness({ brightness: 1, screen_brightness: percent / 100 }) }
+    // animation_time 0: the knob's value at once. A wake from idle keeps the fade (fade true).
+    function preview(fade) {
+        const request = { brightness: 1, screen_brightness: percent / 100 }
+        if (!fade) request.animation_time = 0
+        sendBrightness(request)
+    }
     // Level 1 without screen_brightness: the backend fades back to the saved value.
     function restore() { sendBrightness({ brightness: 1 }) }
 
@@ -83,7 +89,7 @@ Item {
         target: Idle
         function onIsIdleChanged() {
             if (Idle.isIdle) screen.sendBrightness({ brightness: 0 })
-            else screen.preview()
+            else screen.preview(true)
         }
     }
 
