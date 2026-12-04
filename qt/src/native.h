@@ -47,6 +47,7 @@ public:
     // read again on every call so a time zone change shows without a restart.
     Q_INVOKABLE QVariantMap localTime() const;
     Q_INVOKABLE double monotonicMs() const { return m_clock.nsecsElapsed() / 1e6; }
+    Q_INVOKABLE QString newWifiConfigTraceId() const;
 
     // ready / home_ready: the markers other services wait for.
     Q_INVOKABLE void ready();
