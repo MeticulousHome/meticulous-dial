@@ -89,7 +89,8 @@ QString Native::platformName() const
 }
 
 void Native::requestBackendWithTimeout(const QString &method, const QString &path, const QString &json,
-                                       int timeoutMs, bool noReplay, const QJSValue &complete)
+                                       int timeoutMs, bool noReplay, const QJSValue &complete,
+                                       const QString &wifiTraceId)
 {
     // QML XMLHttpRequest.abort() can leave work in its HTTP pool. Keep these
     // requests separate and abort the QNetworkReply itself at the deadline.
@@ -106,6 +107,8 @@ void Native::requestBackendWithTimeout(const QString &method, const QString &pat
     request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
     QNetworkReply *reply;
     if (method == QLatin1String("GET")) {
+        if (!wifiTraceId.isEmpty() && path == QLatin1String("/api/v1/wifi/config"))
+            request.setRawHeader("X-Meticulous-Wifi-Trace", wifiTraceId.toLatin1());
         reply = m_backendRequests->get(request);
     } else if (method == QLatin1String("POST")) {
         request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));

@@ -53,7 +53,7 @@ public:
 
     Q_INVOKABLE void requestBackendWithTimeout(const QString &method, const QString &path,
                                                const QString &json, int timeoutMs, bool noReplay,
-                                               const QJSValue &complete);
+                                               const QJSValue &complete, const QString &wifiTraceId = QString());
 
     // ready / home_ready: the markers other services wait for.
     Q_INVOKABLE void ready();
