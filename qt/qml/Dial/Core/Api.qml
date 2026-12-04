@@ -40,9 +40,11 @@ QtObject {
                 }
             }
             if (options.isolated) {
+                const traceId = options.traceWifiConfigDispatch ? options.traceWifiConfigDispatch() : ""
                 Native.requestBackendWithTimeout(method, path, body == null ? "" : JSON.stringify(body), options.timeout,
                                                  !!options.noReplay,
-                                                 (status, text, timedOut) => timedOut ? timeout() : complete(status, text))
+                                                 (status, text, timedOut) => timedOut ? timeout() : complete(status, text),
+                                                 traceId)
                 return
             }
             const xhr = new XMLHttpRequest()
