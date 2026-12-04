@@ -11,6 +11,7 @@
 #include <QLoggingCategory>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QUuid>
 
 #include <ctime>
 #include <sys/time.h>
@@ -39,6 +40,11 @@ QString Native::version() const
 QString Native::platformName() const
 {
     return QGuiApplication::platformName();
+}
+
+QString Native::newWifiConfigTraceId() const
+{
+    return QUuid::createUuid().toString(QUuid::Id128);
 }
 
 QVariantMap Native::localTime() const
