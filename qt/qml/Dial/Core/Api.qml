@@ -50,6 +50,13 @@ QtObject {
             xhr.open(method, path.startsWith("http") ? path : url(path))
             const headers = options.headers || {}
             for (const k in headers) xhr.setRequestHeader(k, headers[k])
+            if (method === "GET" && path === v + "/wifi/config") {
+                const traceId = Native.newWifiConfigTraceId()
+                xhr.setRequestHeader("X-Meticulous-Wifi-Trace", traceId)
+                // Qt can queue this request after send(). This marks the app's hand-off.
+                console.info("wifi_config dispatch trace_id=" + traceId
+                             + " dial_mono_ms=" + Math.floor(Native.monotonicMs()))
+            }
             if (body !== undefined && body !== null && typeof body !== "string") {
                 xhr.setRequestHeader("Content-Type", "application/json")
                 xhr.send(JSON.stringify(body))
