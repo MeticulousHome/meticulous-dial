@@ -88,15 +88,17 @@ def trace_dial(tmp_path):
                 yield dial, requests, log_path
             finally:
                 release.set()
-                process.terminate()
                 try:
-                    process.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                if dial:
-                    dial.close()
-                backend.shutdown()
-                server.join()
+                    if dial:
+                        dial.close()
+                finally:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                    backend.shutdown()
+                    server.join()
 
 
 def dispatches(log_path):
