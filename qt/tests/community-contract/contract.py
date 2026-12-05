@@ -364,7 +364,9 @@ def run_scenario(scenario, impl, argv, workdir):
     env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": root, "TZ": "UTC",
            "CONFIG_PATH": os.path.join(root, "config"),
            "COMMUNITY_API_BASE": "http://127.0.0.1:%d%s" % (COMMUNITY_PORT, scenario.community_suffix),
-           "MACHINE_API_BASE": "http://127.0.0.1:%d" % MACHINE_PORT}
+           "MACHINE_API_BASE": "http://127.0.0.1:%d" % MACHINE_PORT,
+           # The Tauri uploader has no profile sync: keep the C++ one off so the recordings compare.
+           "DIAL_PROFILE_SYNC": "off"}
     driver = None
     offset_start = time.time() - time.monotonic()
     try:

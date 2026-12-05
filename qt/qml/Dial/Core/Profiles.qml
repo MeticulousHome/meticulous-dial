@@ -222,7 +222,8 @@ QtObject {
 
     function setLocalProfileIndex(index) { localProfileIndex = index }
 
-    // The backend's "profile" event (ProfileUpdate: { change: update | delete | create | load, profile_id }).
+    // The backend's "profile" event (ProfileUpdate: { change: update | delete | create | load, profile_id,
+    // change_id }).
     // The list is fetched again at once and once more 400 ms later: the backend can emit the event a few
     // milliseconds before its list endpoint has the change (a fetch right on the event saw the old list).
     property Timer _eventRefetch: Timer { interval: 400; repeat: false; onTriggered: ctx.refetch() }
@@ -235,6 +236,9 @@ QtObject {
             return
         }
         const profileId = event.profile_id || ""
+        // A recipe remote profile sync installed in the background: refresh the list, but keep the
+        // carousel where the person at the machine left it.
+        if (String(event.change_id || "").indexOf("community-sync:") === 0) return
         const index = mergedProfiles.findIndex(p => p.id === profileId)
         switch (event.change) {
         case "update":

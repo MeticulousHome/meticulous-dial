@@ -4,7 +4,7 @@
 
 # The Community uploader (src/community): the pure rules against the Rust tests and the cross-language
 # vector of qt/tests/test-vectors, then the service, the HTTP client and the QML object against fakes.
-foreach(test tst_community_model tst_community_service)
+foreach(test tst_community_model tst_community_service tst_profile_sync)
     add_executable(${test} ${test}.cpp mockhttpserver.h ${DIAL_COMMUNITY_SOURCES})
     target_include_directories(${test} PRIVATE ${PROJECT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR})
     target_compile_definitions(${test} PRIVATE

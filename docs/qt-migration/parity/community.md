@@ -139,3 +139,39 @@ Build: `libssl-dev` and `libssl-dev:arm64`, added as a new last layer of `qt/doc
 - `qt/scripts/build.sh` builds the image only when it is missing: a checkout with an older `qt-dial-bookworm`
   needs `docker build -t qt-dial-bookworm -f qt/docker/Dockerfile.bookworm qt/docker` once for libssl-dev.
 - The .deb packaging (not in the tree yet): add `libssl3, ca-certificates` to Depends.
+
+## Remote profile sync (Qt only)
+
+Not part of the Tauri uploader, so it is outside the parity comparison (the
+contract test runs the C++ driver with `DIAL_PROFILE_SYNC=off`). Code:
+`qt/src/community/profile_sync.*`; contract: Community's
+`docs/machine-upload-v1.md`, "Profile sync"; tests:
+`qt/tests/unit/tst_profile_sync.cpp`.
+
+- Off until the member turns on **Sync Brew Profiles from anywhere** for this
+  machine on Community. While off, the Dial asks for a `profiles:sync` pass
+  every 15 minutes, or 30 s after a brew or a profile edit (one signed request), and touches nothing on the machine.
+- When on: every 30 s while the machine is in use (a brew uploaded, a profile
+  edit, extraction) and every 5 minutes otherwise, the Dial reads the
+  machine's espresso profiles (`/api/v1/profile/list?full=true`), uploads
+  edits since the last sync, then fetches and installs at most one waiting
+  delivery (`/api/v1/profile/save` with `X-Change-Id: community-sync:<id>`,
+  read back with `/api/v1/profile/get/{id}`).
+- The first scan after sync is turned on, or after a new pairing, records a
+  baseline and uploads nothing.
+- Deliveries wait while extracting (`Community.setExtracting`, fed by
+  `Core/Backend.qml`), never install on an `update`, and report a conflict
+  instead of overwriting a machine copy that changed since the last sync
+  (unless the member chose the Community version: `force`).
+- `Core/Profiles.qml` keeps the carousel in place for profile events whose
+  `change_id` starts with `community-sync:`.
+- Own state file `community-upload/profile-sync.json` (state.json stays
+  byte-compatible with the Tauri Dial) and own backoff (never the shot
+  uploader's).
+- Checksum: Community's `profileContentChecksum`, ported in
+  `profileChecksum()` and pinned by `qt/tests/test-vectors/profile-checksum-v1.json`.
+- Before saving, the Dial applies the backend's boot defaults
+  (`withMachineBootDefaults`: author, the zero author id, stage keys) so a
+  reboot does not turn a delivery into a "machine edit". Profiles are read
+  through `/api/v1/profile/list?full=true` because `/profile/get/{id}` only
+  matches hex ids.

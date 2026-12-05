@@ -23,6 +23,7 @@ add_executable(community-contract-cpp
     ${DIAL_SRC}/community/diagnostics.cpp ${DIAL_SRC}/community/diagnostics.h
     ${DIAL_SRC}/community/http.cpp ${DIAL_SRC}/community/http.h
     ${DIAL_SRC}/community/service.cpp ${DIAL_SRC}/community/service.h
+    ${DIAL_SRC}/community/profile_sync.cpp ${DIAL_SRC}/community/profile_sync.h
     ${DIAL_SRC}/community.cpp ${DIAL_SRC}/community.h
 )
 target_include_directories(community-contract-cpp PRIVATE ${DIAL_SRC})

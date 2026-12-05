@@ -1,0 +1,50 @@
+{
+  "description": "Profile content checksum vectors (profile sync). md5 hex of key-sorted JSON (JavaScript JSON.stringify number and string rules, keys sorted by UTF-16 code units) after removing top-level isLast, last_changed and temporary. Source of truth: src/lib/profiles/profile-checksum.ts.",
+  "cases": [
+    {
+      "name": "minimal",
+      "json": "{\"id\":\"a\",\"name\":\"Bloom\"}",
+      "checksum": "571d42ce5d9d878341cd62cc0d246d35"
+    },
+    {
+      "name": "reordered_keys",
+      "json": "{\"name\":\"Bloom\",\"id\":\"a\"}",
+      "checksum": "571d42ce5d9d878341cd62cc0d246d35"
+    },
+    {
+      "name": "volatile_fields_ignored",
+      "json": "{\"id\":\"a\",\"name\":\"Bloom\",\"isLast\":true,\"last_changed\":1733150000.25,\"temporary\":false}",
+      "checksum": "571d42ce5d9d878341cd62cc0d246d35"
+    },
+    {
+      "name": "nested_volatile_kept",
+      "json": "{\"id\":\"a\",\"name\":\"Bloom\",\"stages\":[{\"last_changed\":1,\"temporary\":true}]}",
+      "checksum": "82be82d14186341fbdfa4224c6e4c5e8"
+    },
+    {
+      "name": "numbers",
+      "json": "{\"id\":\"n\",\"name\":\"Numbers\",\"a\":9.0,\"b\":9.5,\"c\":0.1,\"d\":1e-7,\"e\":123456789012,\"f\":-2.5,\"g\":0,\"h\":1e21,\"i\":-0.0,\"j\":3.14159265358979,\"k\":100.0,\"l\":1.5e300}",
+      "checksum": "888bc4072b9c16a6d1abf274c955b08f"
+    },
+    {
+      "name": "strings",
+      "json": "{\"id\":\"s\",\"name\":\"Caf\\u00e9 \\u2615 \\\"quoted\\\" back\\\\slash / tab\\t nl\\n cr\\r ctrl\\u0001 emoji \\ud83d\\ude00\"}",
+      "checksum": "5c5b71f1ce90b2da1a25933893cdc6c4"
+    },
+    {
+      "name": "key_order_unicode",
+      "json": "{\"id\":\"u\",\"name\":\"U\",\"\\u00e9\":1,\"z\":2,\"Z\":3,\"a_b\":4,\"aB\":5,\"\\ud83d\\ude00\":6,\"\\uff21\":7}",
+      "checksum": "c84f0c68d5ef35ec85fda962157c8941"
+    },
+    {
+      "name": "arrays_and_literals",
+      "json": "{\"id\":\"l\",\"name\":\"L\",\"list\":[1,\"two\",null,true,false,[],{}],\"empty\":{},\"none\":null}",
+      "checksum": "b57e94e5f13ad3ac5082eb846978ee4f"
+    },
+    {
+      "name": "realistic",
+      "json": "{\"name\":\"Adaptive\",\"id\":\"5a6b7c8d-1111-4222-8333-944455556666\",\"author\":\"Meticulous\",\"author_id\":\"d9123a0b-ab4a-4fb3-a90d-2e7f6a0d7bf1\",\"previous_authors\":[],\"temperature\":92.5,\"final_weight\":36,\"variables\":[{\"name\":\"Pressure\",\"key\":\"pressure_1\",\"type\":\"pressure\",\"value\":8.8}],\"stages\":[{\"name\":\"Preinfusion\",\"key\":\"preinfusion_1\",\"type\":\"flow\",\"dynamics\":{\"points\":[[0,4],[10.5,4]],\"over\":\"time\",\"interpolation\":\"linear\"},\"exit_triggers\":[{\"type\":\"pressure\",\"value\":3,\"relative\":false,\"comparison\":\">=\"}],\"limits\":[]}],\"display\":{\"accentColor\":\"#FF3B30\",\"image\":\"/api/v1/profile/image/abc.png\",\"description\":\"Sweet & round\"},\"isLast\":false,\"last_changed\":1733150000}",
+      "checksum": "08337d0f90e997d8ff16f4f60baef40a"
+    }
+  ]
+}

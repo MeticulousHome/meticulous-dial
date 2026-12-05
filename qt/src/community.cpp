@@ -3,6 +3,7 @@
 #include "community/diagnostics.h"
 #include "community/http.h"
 #include "community/model.h"
+#include "community/profile_sync.h"
 #include "community/service.h"
 
 #include <QCoreApplication>
@@ -20,8 +21,9 @@ using namespace community;
 class CommunityWorker final : public QThread
 {
 public:
-    CommunityWorker(UploadService *service, const std::atomic<bool> *stop, std::function<void()> statusChanged)
-        : m_service(service), m_stop(stop), m_statusChanged(std::move(statusChanged))
+    CommunityWorker(UploadService *service, ProfileSync *profileSync, const std::atomic<bool> *stop,
+                    std::function<void()> statusChanged)
+        : m_service(service), m_profileSync(profileSync), m_stop(stop), m_statusChanged(std::move(statusChanged))
     {
         setObjectName(QStringLiteral("community-upload"));
     }
@@ -48,6 +50,15 @@ protected:
                 else
                     m_service->clearWorkerFailureCount();
             }
+            // Remote profile sync has its own pass and backoff: a failure there never pauses uploads.
+            if (m_profileSync && !m_stop->load()) {
+                const UploadStatus uploads = m_service->status();
+                if (reported && uploads.lastSuccessAt != reported->lastSuccessAt)
+                    m_profileSync->noteActivity();   // a brew just uploaded: someone is at the machine
+                m_profileSync->tick(http);
+                if (m_stop->load())
+                    break;
+            }
             const UploadStatus status = m_service->status();
             reporter.observe(status.toJson(), m_service->diagnosticsPath());
             if (!reported || *reported != status) {
@@ -64,6 +75,7 @@ protected:
 
 private:
     UploadService *m_service;
+    ProfileSync *m_profileSync;
     const std::atomic<bool> *m_stop;
     std::function<void()> m_statusChanged;
     QMutex m_waitMutex;
@@ -136,6 +148,18 @@ Community::Community(const QUrl &defaultMachineBase, QObject *parent) : QObject(
         qInfo("[CommunityUpload] storage %s, community %s, machine %s", qPrintable(config.root),
               qPrintable(config.communityBase), qPrintable(config.machineBase));
     }
+    // Remote profile sync (off with DIAL_PROFILE_SYNC=off: the Tauri parity test, which has none).
+    if (m_service && qEnvironmentVariable("DIAL_PROFILE_SYNC") != QLatin1String("off")) {
+        UploadService *service = m_service.get();
+        ProfileSync::Config sync;
+        sync.statePath = config.root + QStringLiteral("/profile-sync.json");
+        sync.communityBase = QUrl(config.communityBase);
+        sync.machineBase = QUrl(config.machineBase);
+        sync.clock = [service] { return service->now(); };
+        sync.identity = [service] { return service->signingIdentity(); };
+        sync.serverTime = [service](const HttpResponse &response) { service->noteServerTime(response); };
+        m_profileSync = std::make_unique<ProfileSync>(std::move(sync));
+    }
     refreshStatus();
 
     m_refreshTimer.setInterval(1000);
@@ -143,7 +167,7 @@ Community::Community(const QUrl &defaultMachineBase, QObject *parent) : QObject(
     m_refreshTimer.start();
 
     if (m_service) {
-        m_worker = new CommunityWorker(m_service.get(), &m_stop, [this] {
+        m_worker = new CommunityWorker(m_service.get(), m_profileSync.get(), &m_stop, [this] {
             QMetaObject::invokeMethod(this, &Community::refreshStatus, Qt::QueuedConnection);
         });
         m_worker->start(QThread::LowPriority);
@@ -189,12 +213,26 @@ void Community::stop()
         // A thread is still inside the service (a write that does not return): leave them to the exit.
         qWarning("[CommunityUpload] the uploader did not stop in time");
         (void)m_service.release();
+        (void)m_profileSync.release();
         (void)m_commands.release();
     }
 }
 
 void Community::refreshStatus()
 {
+    if (m_profileSync) {
+        const ProfileSyncStatus sync = m_profileSync->status();
+        const QVariantMap next = {
+            {QStringLiteral("enabled"), sync.enabled},
+            {QStringLiteral("waiting"), sync.waiting},
+            {QStringLiteral("lastSyncAt"), nullable(sync.lastSyncAt)},
+            {QStringLiteral("lastError"), nullable(sync.lastError)},
+        };
+        if (next != m_profileSyncStatus) {
+            m_profileSyncStatus = next;
+            emit profileSyncChanged();
+        }
+    }
     const UploadStatus status = m_service ? m_service->status() : unavailableStatus(m_unavailableError);
     if (m_lastStatus && *m_lastStatus == status)
         return;
@@ -301,4 +339,19 @@ QString Community::scanHistory()
     if (!m_service)
         return QString::fromLatin1(kUnavailableMessage);
     return m_service->requestHistoryScan();
+}
+
+void Community::noteActivity()
+{
+    if (m_profileSync)
+        m_profileSync->noteActivity();
+}
+
+void Community::setExtracting(bool extracting)
+{
+    if (!m_profileSync)
+        return;
+    m_profileSync->setExtracting(extracting);
+    if (extracting)
+        m_profileSync->noteActivity();
 }
