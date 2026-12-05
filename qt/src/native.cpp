@@ -1,5 +1,6 @@
 #include "native.h"
 
+#include <QUuid>
 #include <QCoreApplication>
 #include <QDebug>
 #include <QDir>
@@ -219,6 +220,11 @@ QVariantMap Native::resourceSnapshot()
     if (getloadavg(load, 3) > 0)
         snapshot.insert(QStringLiteral("loadAverage1m"), load[0]);
     return snapshot;
+}
+
+QString Native::newWifiConfigTraceId() const
+{
+    return QUuid::createUuid().toString(QUuid::Id128);
 }
 
 void Native::quit(int code)
