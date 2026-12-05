@@ -16,6 +16,8 @@ QtObject {
     // A request; options: { timeout (ms), raw (resolve with the response text), headers }.
     function request(method, path, body, options) {
         options = options || {}
+        if (method === "GET" && path === v + "/wifi/config")
+            options = Object.assign({}, options, { traceWifiConfigDispatch: api.traceWifiConfigDispatch })
         return new Promise((resolve, reject) => {
             const xhr = new XMLHttpRequest()
             let done = false
@@ -50,6 +52,8 @@ QtObject {
             xhr.open(method, path.startsWith("http") ? path : url(path))
             const headers = options.headers || {}
             for (const k in headers) xhr.setRequestHeader(k, headers[k])
+            if (options.traceWifiConfigDispatch)
+                xhr.setRequestHeader("X-Meticulous-Wifi-Trace", options.traceWifiConfigDispatch())
             if (body !== undefined && body !== null && typeof body !== "string") {
                 xhr.setRequestHeader("Content-Type", "application/json")
                 xhr.send(JSON.stringify(body))
@@ -72,6 +76,14 @@ QtObject {
             parts.push(encodeURIComponent(k) + "=" + encodeURIComponent(params[k]))
         }
         return parts.length ? "?" + parts.join("&") : ""
+    }
+
+    function traceWifiConfigDispatch() {
+        const traceId = Native.newWifiConfigTraceId()
+        // Qt can queue the request after this hand-off.
+        console.info("wifi_config dispatch trace_id=" + traceId
+                     + " dial_mono_ms=" + Math.floor(Native.monotonicMs()))
+        return traceId
     }
 
     // ---- actions and profiles
