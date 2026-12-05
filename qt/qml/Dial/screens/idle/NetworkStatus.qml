@@ -8,11 +8,21 @@ QtObject {
 
     property var data: null
     readonly property bool connected: !!(data && data.status && data.status.connected)
+    property bool _fetching: false
 
     function refetch() {
-        Api.getWiFiStatus().then(value => {
+        if (_fetching) return
+        _fetching = true
+        Api.getIdleWiFiStatus().then(value => {
+            if (!network) return
+            network._fetching = false
             if (value && !value.error) network.data = value
-        }).catch(error => console.error("Error fetching Network Config:", error && error.message ? error.message : error))
+        }, error => {
+            if (!network) return
+            network._fetching = false
+            if (error && error.timedOut) return // The shared request reports this once until recovery.
+            console.error("Error fetching Network Config:", error && error.message ? error.message : error)
+        })
     }
 
     property Timer _poll: Timer {

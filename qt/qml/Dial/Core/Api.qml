@@ -1,7 +1,7 @@
 pragma Singleton
 // The machine's REST API: what @meticulous-home/espresso-api 0.15 (src/api/*.ts) calls, over XMLHttpRequest.
 // Every call returns a Promise that resolves with the parsed body of a 2xx answer and rejects otherwise
-// with { status, data, message } (status 0: no answer), as axios does.
+// with { status, data, message } (status 0: no answer), as axios does. Local deadlines add timedOut: true.
 import QtQuick
 import Dial.Native
 
@@ -10,15 +10,45 @@ QtObject {
 
     readonly property string base: String(Native.apiUrl).replace(/\/$/, "")
     readonly property string v: "/api/v1"
+    property var _idleWiFiRequest: null
+    property bool _idleWiFiTimeoutReported: false
 
     function url(path) { return base + path }
 
-    // A request; options: { timeout (ms), raw (resolve with the response text), headers }.
+    // A request; options: { timeout (ms), raw (resolve with the response text), headers, isolated }.
+    // The isolated pool handles bounded backend GETs and JSON POSTs for the sleep clock and home start.
+    // Its noReplay option makes a POST's upload non-rewindable.
     function request(method, path, body, options) {
         options = options || {}
         if (method === "GET" && path === v + "/wifi/config")
             options = Object.assign({}, options, { traceWifiConfigDispatch: api.traceWifiConfigDispatch })
         return new Promise((resolve, reject) => {
+            const timeout = () => reject({
+                status: 0,
+                data: null,
+                timedOut: true,
+                message: "timeout of " + options.timeout + "ms exceeded"
+            })
+            const complete = (status, text) => {
+                let data = text
+                if (!options.raw && data && data.length) {
+                    try { data = JSON.parse(data) } catch (e) { /* not JSON: keep the text */ }
+                }
+                if (status >= 200 && status < 300) {
+                    resolve(options.withStatus ? { status: status, data: data } : data)
+                } else {
+                    reject({ status: status, data: data,
+                             message: (data && data.error) || (data && data.message) || ("HTTP " + status + " " + method + " " + path) })
+                }
+            }
+            if (options.isolated) {
+                const traceId = options.traceWifiConfigDispatch ? options.traceWifiConfigDispatch() : ""
+                Native.requestBackendWithTimeout(method, path, body == null ? "" : JSON.stringify(body), options.timeout,
+                                                 !!options.noReplay,
+                                                 (status, text, timedOut) => timedOut ? timeout() : complete(status, text),
+                                                 traceId)
+                return
+            }
             const xhr = new XMLHttpRequest()
             let done = false
             let timer = null
@@ -30,7 +60,7 @@ QtObject {
                     done = true
                     xhr.abort()
                     timer.destroy()
-                    reject({ status: 0, data: null, message: "timeout of " + options.timeout + "ms exceeded" })
+                    timeout()
                 })
                 timer.start()
             }
@@ -38,16 +68,7 @@ QtObject {
                 if (xhr.readyState !== XMLHttpRequest.DONE || done) return
                 done = true
                 if (timer) { timer.stop(); timer.destroy() }
-                let data = xhr.responseText
-                if (!options.raw && data && data.length) {
-                    try { data = JSON.parse(data) } catch (e) { /* not JSON: keep the text */ }
-                }
-                if (xhr.status >= 200 && xhr.status < 300) {
-                    resolve(options.withStatus ? { status: xhr.status, data: data } : data)
-                } else {
-                    reject({ status: xhr.status, data: data,
-                             message: (data && data.error) || (data && data.message) || ("HTTP " + xhr.status + " " + method + " " + path) })
-                }
+                complete(xhr.status, xhr.responseText)
             }
             xhr.open(method, path.startsWith("http") ? path : url(path))
             const headers = options.headers || {}
@@ -88,10 +109,13 @@ QtObject {
 
     // ---- actions and profiles
     function executeAction(action) { return get(v + "/action/" + action) }
+    function startProfile(timeout) {
+        return post(v + "/action/start", {}, { timeout: timeout, isolated: true, noReplay: true })
+    }
     function listProfiles() { return get(v + "/profile/list") }
     function fetchAllProfiles() { return get(v + "/profile/list?full=true") }
     function saveProfile(profile) { return post(v + "/profile/save", profile) }
-    function loadProfileFromJSON(profile) { return post(v + "/profile/load", profile) }
+    function loadProfileFromJSON(profile, options) { return post(v + "/profile/load", profile, options) }
     function loadProfileByID(id) { return get(v + "/profile/load/" + id) }
     function getProfile(id) { return get(v + "/profile/get/" + id) }
     function deleteProfile(id) { return del(v + "/profile/delete/" + id) }
@@ -126,7 +150,30 @@ QtObject {
     function getTimezoneRegion(regionType, filter) { return get(v + "/timezones/" + regionType + query({ filter: filter })) }
 
     // ---- wifi
-    function getWiFiStatus() { return get(v + "/wifi/config") }
+    function getWiFiStatus(options) { return get(v + "/wifi/config", options) }
+    function getIdleWiFiStatus() {
+        // Clock changes can remount the poller while the original request is still queued.
+        if (!_idleWiFiRequest) {
+            const timeoutMs = 5000
+            _idleWiFiRequest = getWiFiStatus({ timeout: timeoutMs, isolated: true })
+            _idleWiFiRequest.then(value => {
+                api._idleWiFiRequest = null
+                if (value && !value.error && value.status && typeof value.status.connected === "boolean")
+                    api._idleWiFiTimeoutReported = false
+            }, error => {
+                api._idleWiFiRequest = null
+                if (!error || !error.timedOut || api._idleWiFiTimeoutReported) return
+                api._idleWiFiTimeoutReported = true
+                const message = "Dial idle Wi-Fi status request timed out after " + timeoutMs + " ms"
+                console.info(message)
+                Sentry.captureMessage(message, {
+                    level: "warning",
+                    fingerprint: ["dial-idle-wifi-status-timeout"]
+                })
+            })
+        }
+        return _idleWiFiRequest
+    }
     function setWiFiConfig(config) { return post(v + "/wifi/config", config) }
     function wifiQrUrl() { return base + v + "/wifi/config/qr.png" }
     function listAvailableWiFi() { return get(v + "/wifi/list") }
