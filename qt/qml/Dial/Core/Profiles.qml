@@ -236,6 +236,16 @@ QtObject {
         }
         const profileId = event.profile_id || ""
         const index = mergedProfiles.findIndex(p => p.id === profileId)
+        // Background Community profile sync updates must never jump the user's
+        // home carousel away from what they are looking at; only adjust index
+        // downward if a profile before the current slot was removed.
+        const isCommunitySync = typeof event.change_id === "string" && event.change_id.indexOf("community-sync:") === 0
+        if (isCommunitySync) {
+            if (event.change === "delete" && index !== -1 && index < localProfileIndex) {
+                localProfileIndex = Math.max(localProfileIndex - 1, 0)
+            }
+            return
+        }
         switch (event.change) {
         case "update":
         case "create":
