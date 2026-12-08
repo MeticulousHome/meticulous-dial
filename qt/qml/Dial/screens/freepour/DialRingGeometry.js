@@ -1,0 +1,202 @@
+.pragma library
+// Pure geometry, pace-bar classification, dose/temp stepping, and 4-card setup picker rules for
+// the 480x480 OLED Refined Approach A Pour Over V2 view (PourOverV2Screen.qml).
+
+const MIN_FONT_PX = 18
+const RING_START_ANGLE_DEG = 30
+const RING_SWEEP_DEG = 300
+const FREE_POUR_MAX_RATIO = 20
+const FREE_POUR_LANDMARK_RATIOS = [15, 16, 17]
+const FLOW_BAR_MAX_GPS = 10
+const DOSE_STEP_G = 0.5
+const DOSE_MIN_G = 5
+const DOSE_MAX_G = 60
+const TEMP_MIN_C = 70
+const TEMP_MAX_C = 100
+
+const SETUP_MENU_ITEMS = [
+    { key: "brewer", label: "BREWER" },
+    { key: "server", label: "SERVER" },
+    { key: "temperature", label: "WATER TEMP" },
+    { key: "weigh_coffee", label: "WEIGH COFFEE" },
+    { key: "done", label: "BACK TO BREW" }
+]
+
+function clamp(value, lo, hi) {
+    if (!Number.isFinite(value)) return lo
+    return Math.min(hi, Math.max(lo, value))
+}
+
+function roundTenth(value) {
+    if (!Number.isFinite(value)) return 0
+    return Math.round(value * 10) / 10
+}
+
+function shouldFallbackToLegacy(error) {
+    return !!(error && (error.status === 404 || error.status === 501))
+}
+
+function stepDoseG(currentDoseG, direction) {
+    const base = Number.isFinite(currentDoseG) ? currentDoseG : 15
+    const delta = direction === "left" ? -DOSE_STEP_G : DOSE_STEP_G
+    return roundTenth(clamp(base + delta, DOSE_MIN_G, DOSE_MAX_G))
+}
+
+function stepTemperatureC(currentTempC, direction) {
+    const base = Number.isFinite(currentTempC) ? Math.round(currentTempC) : 93
+    const delta = direction === "left" ? -1 : 1
+    return Math.round(clamp(base + delta, TEMP_MIN_C, TEMP_MAX_C))
+}
+
+function cycleEquipmentIndex(items, currentId, direction) {
+    if (!Array.isArray(items) || items.length === 0) return -1
+    const idx = items.findIndex(item => item && item.id === currentId)
+    const start = idx >= 0 ? idx : 0
+    const step = direction === "left" ? -1 : 1
+    return (start + step + items.length) % items.length
+}
+
+function angleForFraction(fraction) {
+    return RING_START_ANGLE_DEG + clamp(fraction, 0, 1) * RING_SWEEP_DEG
+}
+
+function computeRingState(session) {
+    if (!session || typeof session !== "object") {
+        return {
+            progressFraction: 0,
+            notches: [],
+            ratioLabel: "",
+            isGuided: false
+        }
+    }
+    const isGuided = session.mode === "profile" && Number(session.targetWaterG) > 0
+    const weightG = Math.max(0, Number(session.weightG) || 0)
+    const doseG = Math.max(1, Number(session.doseG) || 15)
+
+    if (isGuided) {
+        const targetWaterG = Math.max(1, Number(session.targetWaterG) || 1)
+        const progressFraction = clamp(weightG / targetWaterG, 0, 1)
+        const activeStop = session.activeTarget ? Number(session.activeTarget.number) : -1
+        const targets = Array.isArray(session.pourTargets) ? session.pourTargets : []
+        const notches = targets.map(t => {
+            const frac = clamp((Number(t.stopWeightG) || 0) / targetWaterG, 0, 1)
+            const num = Number(t.number) || 0
+            return {
+                fraction: frac,
+                angleDeg: angleForFraction(frac),
+                active: num === activeStop,
+                passed: weightG >= (Number(t.stopWeightG) || 0) - 0.5 && num !== activeStop,
+                kind: "stop"
+            }
+        })
+        return {
+            progressFraction: progressFraction,
+            notches: notches,
+            ratioLabel: "1:" + roundTenth(targetWaterG / doseG),
+            isGuided: true
+        }
+    }
+
+    // Free Pour mode: outer ring maps live brew ratio 1:0 -> 1:20 with crisp landmark notches at 1:15, 1:16, 1:17.
+    const ratio = weightG / doseG
+    const progressFraction = clamp(ratio / FREE_POUR_MAX_RATIO, 0, 1)
+    const notches = FREE_POUR_LANDMARK_RATIOS.map(r => {
+        const frac = clamp(r / FREE_POUR_MAX_RATIO, 0, 1)
+        return {
+            fraction: frac,
+            angleDeg: angleForFraction(frac),
+            active: Math.abs(ratio - r) <= 0.45,
+            passed: ratio >= r + 0.45,
+            kind: "ratio"
+        }
+    })
+    return {
+        progressFraction: progressFraction,
+        notches: notches,
+        ratioLabel: ratio > 0.05 ? ("1:" + (ratio >= 10 ? ratio.toFixed(1) : ratio.toFixed(1))) : ("1:0"),
+        isGuided: false
+    }
+}
+
+function computeFlowBarState(flowGps, activeTarget) {
+    const flow = Math.max(0, Number(flowGps) || 0)
+    const valueFraction = clamp(flow / FLOW_BAR_MAX_GPS, 0, 1)
+
+    let minGps = null
+    let maxGps = null
+    if (activeTarget && Array.isArray(activeTarget.flowRangeGps) && activeTarget.flowRangeGps.length === 2) {
+        const lo = Number(activeTarget.flowRangeGps[0])
+        const hi = Number(activeTarget.flowRangeGps[1])
+        if (Number.isFinite(lo) && Number.isFinite(hi) && hi > lo && hi > 0) {
+            minGps = lo
+            maxGps = hi
+        }
+    } else if (activeTarget && Number(activeTarget.flowGps) > 0) {
+        const mid = Number(activeTarget.flowGps)
+        minGps = Math.max(0.5, roundTenth(mid - 0.8))
+        maxGps = roundTenth(mid + 0.8)
+    }
+
+    if (minGps === null || maxGps === null) {
+        return {
+            valueFraction: valueFraction,
+            hasTarget: false,
+            targetMinFraction: 0,
+            targetMaxFraction: 0,
+            paceState: "neutral",
+            flowText: flow.toFixed(1) + " g/s",
+            rangeText: ""
+        }
+    }
+
+    let paceState = "in_zone"
+    if (flow < minGps - 0.15) paceState = "slow"
+    else if (flow > maxGps + 0.15) paceState = "fast"
+
+    return {
+        valueFraction: valueFraction,
+        hasTarget: true,
+        targetMinFraction: clamp(minGps / FLOW_BAR_MAX_GPS, 0, 1),
+        targetMaxFraction: clamp(maxGps / FLOW_BAR_MAX_GPS, 0, 1),
+        paceState: paceState,
+        flowText: flow.toFixed(1) + " g/s",
+        rangeText: roundTenth(minGps) + "–" + roundTenth(maxGps) + " g/s"
+    }
+}
+
+function formatBrewClock(ms) {
+    const totalSec = Math.max(0, Math.floor((Number(ms) || 0) / 1000))
+    const mins = Math.floor(totalSec / 60)
+    const secs = totalSec % 60
+    return mins + ":" + (secs < 10 ? "0" + secs : String(secs))
+}
+
+function stageHeadline(session) {
+    if (!session || typeof session !== "object") return "POUR OVER"
+    const stage = String(session.stage || "idle")
+    const isGuided = session.mode === "profile"
+    const targets = Array.isArray(session.pourTargets) ? session.pourTargets : []
+    const pours = Array.isArray(session.pours) ? session.pours : []
+
+    if (stage === "waiting_for_rig") return "PLACE RIG"
+    if (stage === "ready") return "AUTO-TARED"
+    if (stage === "pouring") {
+        const num = Number(session.activePourNumber) || (pours.length + 1)
+        return isGuided && targets.length > 0 ? ("POUR " + num + " OF " + targets.length) : ("POUR " + num)
+    }
+    if (stage === "waiting") {
+        if (isGuided && !session.activeTarget) return "DRAWDOWN"
+        if (session.activeTarget) {
+            const remMs = Number(session.activeTarget.startTimeMs) - Number(session.elapsedMs || 0)
+            if (remMs <= 0) return "POUR NOW"
+            if (remMs <= 10000) return "NEXT IN " + Math.ceil(remMs / 1000) + "s"
+            return "WAIT · " + formatBrewClock(session.activeTarget.startTimeMs)
+        }
+        return "WAITING"
+    }
+    if (stage === "finish_requested") return "LIFT BREWER"
+    if (stage === "measuring") return "MEASURING"
+    if (stage === "replace_server") return "SERVER REMOVED"
+    if (stage === "result") return "BREW COMPLETE"
+    return isGuided ? String(session.profileName || "POUR OVER").toUpperCase() : "FREE POUR"
+}

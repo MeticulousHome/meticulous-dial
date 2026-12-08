@@ -1,0 +1,143 @@
+/**
+ * Pour Over V2 Dial geometry, pace-bar, rotary setup, and typography-floor tests.
+ *
+ * 1. Which regression would a user at the machine see without it?
+ *    Outer 300-degree stop or ratio notches landing at the wrong angle on the 480x480 OLED,
+ *    the flow pace bar misclassifying target-zone vs. slow/fast pours, rotary dose/temp steps
+ *    drifting outside safe bounds, tiny (<18px) labels sneaking back onto the OLED, or an older
+ *    backend returning 404/501 failing to fall back to the legacy local Free Pour flow.
+ * 2. Where does its expected value come from?
+ *    The Arc shader convention in Core/Arc.qml (startAngle 0 at 6 o'clock, clockwise), the
+ *    approved Refined Approach A spec (300-degree ring starting at 30 deg, 1:15/1:16/1:17 Free
+ *    Pour ratio landmarks, 18px minimum OLED font floor), and the backend contract for
+ *    /api/v2/pour-over/session/*.
+ * 3. Which bug does it catch that the suite misses today?
+ *    Reverting any angle formula, pace classification threshold, 404 rollback guard, or lowering
+ *    a font.pixelSize below 18 in the new V2 QML files fails this suite while existing tests stay green.
+ */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import {
+  MIN_FONT_PX,
+  RING_START_ANGLE_DEG,
+  RING_SWEEP_DEG,
+  SETUP_MENU_ITEMS,
+  computeFlowBarState,
+  computeRingState,
+  cycleEquipmentIndex,
+  formatBrewClock,
+  shouldFallbackToLegacy,
+  stageHeadline,
+  stepDoseG,
+  stepTemperatureC,
+} from "../../qml/Dial/screens/freepour/DialRingGeometry";
+
+test("guided profile ring computes progress and stop notches across the 300-degree arc", () => {
+  const ring = computeRingState({
+    mode: "profile",
+    doseG: 15,
+    weightG: 124,
+    targetWaterG: 225,
+    activeTarget: { number: 2, stopWeightG: 150 },
+    pourTargets: [
+      { number: 1, stopWeightG: 45 },
+      { number: 2, stopWeightG: 150 },
+      { number: 3, stopWeightG: 225 },
+    ],
+  });
+
+  assert.equal(ring.isGuided, true);
+  assert.ok(Math.abs(ring.progressFraction - 124 / 225) < 1e-6);
+  assert.equal(ring.notches.length, 3);
+  assert.equal(ring.notches[0].passed, true);
+  assert.equal(ring.notches[0].active, false);
+  assert.ok(Math.abs(ring.notches[0].angleDeg - (RING_START_ANGLE_DEG + (45 / 225) * RING_SWEEP_DEG)) < 1e-6);
+  assert.equal(ring.notches[1].active, true);
+  assert.equal(ring.notches[2].angleDeg, RING_START_ANGLE_DEG + RING_SWEEP_DEG);
+  assert.equal(ring.ratioLabel, "1:15");
+});
+
+test("free pour ring maps live brew ratio 1:0..1:20 with 1:15, 1:16, 1:17 notches", () => {
+  const ring = computeRingState({
+    mode: "free_pour",
+    doseG: 15,
+    weightG: 240,
+    targetWaterG: null,
+    pourTargets: [],
+  });
+
+  assert.equal(ring.isGuided, false);
+  assert.ok(Math.abs(ring.progressFraction - 16 / 20) < 1e-6);
+  assert.equal(ring.notches.length, 3);
+  assert.equal(ring.notches[0].passed, true); // 1:15 passed
+  assert.equal(ring.notches[1].active, true); // 1:16 active
+  assert.equal(ring.notches[2].passed, false); // 1:17 upcoming
+  assert.equal(ring.ratioLabel, "1:16.0");
+});
+
+test("flow pace bar classifies guided target range and neutral free pour", () => {
+  const inZone = computeFlowBarState(3.6, { flowGps: 3.5, flowRangeGps: [3.0, 4.0] });
+  assert.equal(inZone.hasTarget, true);
+  assert.equal(inZone.paceState, "in_zone");
+  assert.equal(inZone.flowText, "3.6 g/s");
+  assert.equal(inZone.rangeText, "3–4 g/s");
+
+  const slow = computeFlowBarState(2.1, { flowGps: 3.5, flowRangeGps: [3.0, 4.0] });
+  assert.equal(slow.paceState, "slow");
+
+  const fast = computeFlowBarState(5.2, { flowGps: 3.5, flowRangeGps: [3.0, 4.0] });
+  assert.equal(fast.paceState, "fast");
+
+  const freePour = computeFlowBarState(4.2, null);
+  assert.equal(freePour.hasTarget, false);
+  assert.equal(freePour.paceState, "neutral");
+});
+
+test("rotary dose, water temp, equipment cycling, and rollback fallback stay within contract bounds", () => {
+  assert.equal(stepDoseG(15, "right"), 15.5);
+  assert.equal(stepDoseG(5, "left"), 5);
+  assert.equal(stepDoseG(60, "right"), 60);
+
+  assert.equal(stepTemperatureC(93, "left"), 92);
+  assert.equal(stepTemperatureC(70, "left"), 70);
+  assert.equal(stepTemperatureC(100, "right"), 100);
+
+  const items = [{ id: "a" }, { id: "b" }, { id: "c" }];
+  assert.equal(cycleEquipmentIndex(items, "a", "left"), 2);
+  assert.equal(cycleEquipmentIndex(items, "c", "right"), 0);
+
+  assert.equal(shouldFallbackToLegacy({ status: 404 }), true);
+  assert.equal(shouldFallbackToLegacy({ status: 501 }), true);
+  assert.equal(shouldFallbackToLegacy({ status: 500 }), false);
+  assert.equal(shouldFallbackToLegacy(null), false);
+
+  assert.equal(SETUP_MENU_ITEMS.length, 5);
+  assert.equal(formatBrewClock(75000), "1:15");
+  assert.equal(
+    stageHeadline({ mode: "profile", stage: "pouring", activePourNumber: 2, pourTargets: [{}, {}, {}] }),
+    "POUR 2 OF 3",
+  );
+  assert.equal(
+    stageHeadline({
+      mode: "profile",
+      stage: "waiting",
+      elapsedMs: 41000,
+      activeTarget: { number: 2, startTimeMs: 45000 },
+    }),
+    "NEXT IN 4s",
+  );
+});
+
+test("all Refined Approach A Pour Over V2 QML files enforce the 18px minimum typography floor", () => {
+  assert.equal(MIN_FONT_PX, 18);
+  const qmlDir = path.resolve(process.cwd(), "qt/qml/Dial/screens/freepour");
+  for (const name of ["PourOverV2Screen.qml", "FlowPaceBar.qml", "SetupMenuOverlay.qml"]) {
+    const src = fs.readFileSync(path.join(qmlDir, name), "utf8");
+    for (const match of src.matchAll(/font\.pixelSize\s*:\s*([0-9]+(?:\.[0-9]+)?)/g)) {
+      const px = Number(match[1]);
+      assert.ok(px >= MIN_FONT_PX, `${name} contains font.pixelSize: ${px} (< ${MIN_FONT_PX}px floor)`);
+    }
+  }
+});
