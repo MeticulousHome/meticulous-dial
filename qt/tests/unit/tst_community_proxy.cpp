@@ -1,3 +1,14 @@
+// Community proxy unit tests (qt/src/community.cpp).
+//
+// 1. Regression prevented: a user at the Dial cannot pair, pause, sync, or
+//    disconnect Community uploads, or sees raw HTML 404 errors when paired
+//    temporarily with an older backend during an OTA update or rollback.
+// 2. Expected-value source: the `/api/v2/community/*` contract in
+//    meticulous-backend (`tests/contracts/http_routes.json` and
+//    `crates/backend/src/api/v2.rs`) and `qt/src/community.cpp`.
+// 3. Bug caught: broken HTTP proxy routing, Socket.IO status normalization
+//    drift, or unhandled 404 responses on backend rollback.
+
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSignalSpy>
@@ -96,6 +107,35 @@ private slots:
         QCOMPARE(opSpy.last().at(0).toString(), QStringLiteral("disconnect"));
         QCOMPARE(opSpy.last().at(1).toString(), QString());
         QCOMPARE(community.status().value(QStringLiteral("connected")).toBool(), false);
+    }
+
+    void handlesOlderBackend404Gracefully()
+    {
+        MockHttpServer server;
+        server.handler = [&](const MockRequest &) -> MockReply {
+            MockReply reply;
+            reply.status = 404;
+            reply.headers.append({"Content-Type", "text/html"});
+            reply.body = "<html><title>404: Not Found</title><body>404: Not Found</body></html>";
+            return reply;
+        };
+
+        Community community(QUrl(QString::fromUtf8(server.base())));
+        QTRY_COMPARE_WITH_TIMEOUT(
+            community.status().value(QStringLiteral("state")).toString(),
+            QStringLiteral("unavailable"),
+            3000);
+        QCOMPARE(
+            community.status().value(QStringLiteral("lastError")).toString(),
+            QStringLiteral("Update the machine software to use Community sync."));
+
+        QSignalSpy enrollSpy(&community, &Community::enrollmentResult);
+        community.beginEnrollment(QStringLiteral("001234"));
+        QVERIFY(enrollSpy.wait(3000));
+        const QVariantMap enrollRes = enrollSpy.takeFirst().at(0).toMap();
+        QCOMPARE(
+            enrollRes.value(QStringLiteral("error")).toString(),
+            QStringLiteral("Update the machine software to use Community sync."));
     }
 };
 

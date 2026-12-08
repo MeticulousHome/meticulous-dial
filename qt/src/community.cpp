@@ -10,6 +10,8 @@ constexpr int kRequestTimeoutMs = 10000;
 constexpr int kFallbackPollIntervalMs = 5000;
 constexpr const char *kUnavailableMessage =
     "Community sync is unavailable. The Dial can still brew normally.";
+constexpr const char *kBackendUpgradeMessage =
+    "Update the machine software to use Community sync.";
 
 QVariant nullableNumber(const QVariant &value)
 {
@@ -146,8 +148,14 @@ void Community::refreshStatus()
         const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const bool ok = reply->error() == QNetworkReply::NoError && httpStatus >= 200 && httpStatus < 300;
         reply->deleteLater();
-        if (!ok)
+        if (!ok) {
+            if (httpStatus == 404) {
+                applyNormalizedStatus(defaultStatus(
+                    QStringLiteral("unavailable"),
+                    QString::fromLatin1(kBackendUpgradeMessage)));
+            }
             return;
+        }
         const QJsonDocument doc = QJsonDocument::fromJson(body);
         if (doc.isObject())
             applyNormalizedStatus(doc.object().toVariantMap());
@@ -183,6 +191,8 @@ void Community::beginEnrollment(const QString &machineSerial)
             } else {
                 result.insert(QStringLiteral("error"), extractErrorMessage(body, QStringLiteral("Could not create a secure code")));
             }
+        } else if (httpStatus == 404) {
+            result.insert(QStringLiteral("error"), QString::fromLatin1(kBackendUpgradeMessage));
         } else {
             result.insert(QStringLiteral("error"),
                           extractErrorMessage(body, netError.isEmpty() ? QString::fromLatin1(kUnavailableMessage) : netError));
@@ -214,9 +224,10 @@ void Community::setUploadPaused(bool paused)
             emit operationFinished(QStringLiteral("setUploadPaused"), QString());
         } else {
             refreshStatus();
-            emit operationFinished(
-                QStringLiteral("setUploadPaused"),
-                extractErrorMessage(body, netError.isEmpty() ? QString::fromLatin1(kUnavailableMessage) : netError));
+            const QString message = httpStatus == 404
+                ? QString::fromLatin1(kBackendUpgradeMessage)
+                : extractErrorMessage(body, netError.isEmpty() ? QString::fromLatin1(kUnavailableMessage) : netError);
+            emit operationFinished(QStringLiteral("setUploadPaused"), message);
         }
     });
 }
@@ -240,9 +251,10 @@ void Community::disconnect()
             emit operationFinished(QStringLiteral("disconnect"), QString());
         } else {
             refreshStatus();
-            emit operationFinished(
-                QStringLiteral("disconnect"),
-                extractErrorMessage(body, netError.isEmpty() ? QString::fromLatin1(kUnavailableMessage) : netError));
+            const QString message = httpStatus == 404
+                ? QString::fromLatin1(kBackendUpgradeMessage)
+                : extractErrorMessage(body, netError.isEmpty() ? QString::fromLatin1(kUnavailableMessage) : netError);
+            emit operationFinished(QStringLiteral("disconnect"), message);
         }
     });
 }
