@@ -30,7 +30,7 @@ private slots:
 
         server.handler = [&](const MockRequest &req) -> MockReply {
             MockReply reply;
-            reply.headers.append({"Content-Type", "application/json"});
+            reply.headers.emplaceBack(QByteArrayLiteral("Content-Type"), QByteArrayLiteral("application/json"));
             if (req.method == "GET" && req.target == "/api/v2/community/status") {
                 reply.body = currentState;
                 return reply;
@@ -115,7 +115,7 @@ private slots:
         server.handler = [&](const MockRequest &) -> MockReply {
             MockReply reply;
             reply.status = 404;
-            reply.headers.append({"Content-Type", "text/html"});
+            reply.headers.emplaceBack(QByteArrayLiteral("Content-Type"), QByteArrayLiteral("text/html"));
             reply.body = "<html><title>404: Not Found</title><body>404: Not Found</body></html>";
             return reply;
         };
