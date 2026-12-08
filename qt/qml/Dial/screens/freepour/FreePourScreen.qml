@@ -18,6 +18,7 @@ import "BrewWeightFilter.js" as Filter
 import "SetupFlow.js" as Setup
 import "Profile.js" as Defaults
 import "Logging.js" as Log
+import "DialRingGeometry.js" as RingGeo
 
 Item {
     id: screen
@@ -60,12 +61,18 @@ Item {
     // ---- refs (useRef): plain JS, no notifications
     property var r: null
 
+    // Backend-owned Pour Over V2 session mode (falls back to legacy 8-step local flow on 404/501
+    // or when `testScale` is injected by legacy E2E tests).
+    property bool v2Mode: false
+    readonly property bool useV2: v2Mode && testScale === null && PourOverSession.backendSupported
+
     // Test probes
-    readonly property string dialProbe_freePourStage: stage
+    readonly property string dialProbe_freePourStage: useV2 ? PourOverSession.stage : stage
     readonly property string dialProbe_freePourSetupStatus: setupStatus
     readonly property bool dialProbe_freePourStable: stable
     readonly property var dialProbe_freePourResult: result
-    readonly property int dialProbe_freePourPours: pours.length
+    readonly property int dialProbe_freePourPours: useV2 && PourOverSession.state && PourOverSession.state.pours ? PourOverSession.state.pours.length : pours.length
+    readonly property bool dialProbe_freePourV2Active: useV2
 
     function isSetupStage(s) { return s === "server" || s === "brewer" || s === "coffee" }
     function stepForStage(s) {
@@ -127,6 +134,26 @@ Item {
         }
         Log.logFreePour("screen_entered", { runId: runId, stage: "temperature", mode: profile ? "profile" : "free_pour",
                                             profile_id: profile ? profile.id : null })
+        if (testScale === null && PourOverSession.backendSupported) {
+            if (PourOverSession.active) {
+                v2Mode = true
+            } else {
+                const startPayload = {
+                    mode: profile ? "profile" : "free_pour",
+                    profileId: profile ? profile.id : null,
+                    doseG: profile ? profile.doseG : 15,
+                    temperatureC: profile ? profile.temperatureC : Defaults.DEFAULT_FREE_POUR_TEMPERATURE_C
+                }
+                PourOverSession.refreshEquipment()
+                PourOverSession.start(startPayload).then(() => {
+                    if (screen.testScale === null) screen.v2Mode = true
+                }).catch(err => {
+                    if (RingGeo.shouldFallbackToLegacy(err)) {
+                        Log.logFreePour("v2_backend_unavailable_fallback", { runId: screen.runId, status: err ? err.status : 0 })
+                    }
+                })
+            }
+        }
         runEffects()
     }
     Component.onDestruction: {
@@ -650,7 +677,7 @@ Item {
 
     // ---- gestures
     GestureHandler {
-        enabled: !Nav.bubbleInterceptsGesture
+        enabled: !Nav.bubbleInterceptsGesture && !screen.useV2
         onClick: screen.handleClick()
         onDoubleClick: {
             Log.logFreePour(screen.stage === "result" ? "exited" : "aborted", { runId: screen.runId, source: "double_press", stage: screen.stage })
@@ -764,35 +791,44 @@ Item {
                                              : reviewedSetupStage === "coffee" ? doseG : null
     readonly property string setupReviewReturnStage: stage === "setup-review" && r ? r.setupReviewReturnStage : "ready"
 
-    // ---- the views (one per stage, as the React component returns)
+    // ---- Backend-owned Pour Over V2 view (Refined Approach A)
     Loader {
         anchors.fill: parent
-        active: screen.stage === "temperature"
+        active: screen.useV2
+        sourceComponent: PourOverV2Screen {
+            transitioning: screen.transitioning
+        }
+    }
+
+    // ---- Legacy local views (one-step rollback fallback & testScale harness)
+    Loader {
+        anchors.fill: parent
+        active: !screen.useV2 && screen.stage === "temperature"
         sourceComponent: temperatureView
     }
     Loader {
         anchors.fill: parent
-        active: screen.isSetupStage(screen.stage)
+        active: !screen.useV2 && screen.isSetupStage(screen.stage)
         sourceComponent: setupView
     }
     Loader {
         anchors.fill: parent
-        active: screen.stage === "setup-review"
+        active: !screen.useV2 && screen.stage === "setup-review"
         sourceComponent: reviewView
     }
     Loader {
         anchors.fill: parent
-        active: screen.liveState
+        active: !screen.useV2 && screen.liveState
         sourceComponent: liveView
     }
     Loader {
         anchors.fill: parent
-        active: screen.stage === "finish-requested" || screen.stage === "measuring" || screen.stage === "replace-server"
+        active: !screen.useV2 && (screen.stage === "finish-requested" || screen.stage === "measuring" || screen.stage === "replace-server")
         sourceComponent: messageView
     }
     Loader {
         anchors.fill: parent
-        active: screen.stage === "result"
+        active: !screen.useV2 && screen.stage === "result"
         sourceComponent: resultView
     }
 

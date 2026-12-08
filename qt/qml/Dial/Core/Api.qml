@@ -10,6 +10,7 @@ QtObject {
 
     readonly property string base: String(Native.apiUrl).replace(/\/$/, "")
     readonly property string v: "/api/v1"
+    readonly property string v2: "/api/v2"
     property var _idleWiFiRequest: null
     property bool _idleWiFiTimeoutReported: false
 
@@ -213,5 +214,11 @@ QtObject {
     function updateReport(id, patch, options) { return put(v + "/reports/draft/" + encodeURIComponent(id), patch, options) }
     function markSubmittedReport(info, options) { return post(v + "/reports/submit", info, options) }
 
-    // ---- pour over (Free Pour) and manual mode: see the features that use them
+    // ---- pour over v2 (backend-owned live session + synced equipment weights)
+    function getPourOverEquipment() { return get(v2 + "/pour-over/equipment") }
+    function getPourOverSession() { return get(v2 + "/pour-over/session") }
+    function startPourOverSession(payload) { return post(v2 + "/pour-over/session/start", payload || {}) }
+    function updatePourOverSession(payload) { return put(v2 + "/pour-over/session", payload || {}) }
+    function finishPourOverSession(payload) { return post(v2 + "/pour-over/session/finish", payload || {}) }
+    function abortPourOverSession() { return post(v2 + "/pour-over/session/abort", {}) }
 }

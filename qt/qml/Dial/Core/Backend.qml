@@ -27,6 +27,8 @@ QtObject {
         function onConnectedToServer() {
             Profiles.refetchAll()
             if (typeof Community !== "undefined" && Community.refreshStatus) Community.refreshStatus()
+            PourOverSession.refreshEquipment()
+            PourOverSession.refreshSession()
             backend.connectedToServer()
         }
         function onEvent(name, data) {
@@ -50,6 +52,9 @@ QtObject {
             case "settings": BackendSettings.refetch(); break
             case "community_status":
                 if (typeof Community !== "undefined" && Community.applyStatusFromBackend) Community.applyStatusFromBackend(data)
+                break
+            case "pour_over":
+                PourOverSession.applyLiveState(data)
                 break
             }
         }
