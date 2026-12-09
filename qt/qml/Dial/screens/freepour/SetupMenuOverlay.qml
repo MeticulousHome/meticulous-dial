@@ -256,7 +256,11 @@ Rectangle {
             text: {
                 if (overlay.editingKey === "brewer") {
                     const b = overlay.brewers[overlay.draftBrewerIdx]
-                    return b ? (Math.round(Number(b.effectiveWeightG || b.weightG || 0)) + "g effective") : "Add in Community App"
+                    if (!b) return "Syncing brewers from Community"
+                    const pos = (overlay.draftBrewerIdx + 1) + "/" + overlay.brewers.length + " · "
+                    const w = Math.round(Number(b.effectiveWeightG || b.weightG || 0))
+                    if (w <= 0) return pos + "Weigh on brew"
+                    return pos + (b.isEstimate ? "~" : "") + w + "g" + (b.isEstimate ? " est." : "")
                 }
                 if (overlay.editingKey === "server") {
                     const v = overlay.vessels[overlay.draftVesselIdx]
