@@ -222,6 +222,10 @@ QtObject {
 
     function setLocalProfileIndex(index) { localProfileIndex = index }
 
+    // Emitted when a Community remote sync create/update lands on the machine
+    // so the top-level SyncStatusToast confirms it.
+    signal communityProfileUpdated(string profileName)
+
     // The backend's "profile" event (ProfileUpdate: { change: update | delete | create | load, profile_id }).
     // The list is fetched again at once and once more 400 ms later: the backend can emit the event a few
     // milliseconds before its list endpoint has the change (a fetch right on the event saw the old list).
@@ -236,13 +240,46 @@ QtObject {
         }
         const profileId = event.profile_id || ""
         const index = mergedProfiles.findIndex(p => p.id === profileId)
-        // Background Community profile sync updates must never jump the user's
-        // home carousel away from what they are looking at; only adjust index
-        // downward if a profile before the current slot was removed.
+        // Community remote sync: never interrupt an active brew or non-home
+        // screen, but when idle on the home carousel glide cleanly to the
+        // updated profile so the user sees what changed right under the toast.
         const isCommunitySync = typeof event.change_id === "string" && event.change_id.indexOf("community-sync:") === 0
         if (isCommunitySync) {
-            if (event.change === "delete" && index !== -1 && index < localProfileIndex) {
-                localProfileIndex = Math.max(localProfileIndex - 1, 0)
+            if (event.change === "delete") {
+                if (index !== -1 && index < localProfileIndex) {
+                    localProfileIndex = Math.max(localProfileIndex - 1, 0)
+                }
+                return
+            }
+            if (event.change === "update" || event.change === "create") {
+                const isIdleHome = (Nav.screen === "profileHome" || Nav.screen === "idle")
+                    && !Stats.extracting
+                    && Stats.machineState === "idle"
+                const isPourOver = event.brew_type === "pour_over"
+                let updatedName = (typeof event.profile_name === "string" && event.profile_name.length > 0)
+                    ? event.profile_name
+                    : (typeof event.name === "string" && event.name.length > 0 ? event.name : "")
+                if (isPourOver) {
+                    const po = pourOverProfiles.find(p => p.id === profileId)
+                    if (!updatedName && po && po.name) updatedName = po.name
+                    if (isIdleHome && profileId) {
+                        localHoverState = false
+                        homeMode = "pour_over_profile"
+                        selectedPourOverProfileId = profileId
+                    }
+                } else {
+                    if (!updatedName && index !== -1 && mergedProfiles[index] && mergedProfiles[index].name) {
+                        updatedName = mergedProfiles[index].name
+                    }
+                    if (isIdleHome && profileId) {
+                        localHoverState = false
+                        homeMode = "espresso"
+                        selectedPourOverProfileId = null
+                        if (index !== -1) localProfileIndex = index
+                        else _profileIdToFind = profileId
+                    }
+                }
+                communityProfileUpdated(updatedName)
             }
             return
         }

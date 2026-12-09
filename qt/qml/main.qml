@@ -56,6 +56,17 @@ Window {
                           window.scaleVisibility = Qt.binding(() => item.visibility)
         }
 
+        SyncStatusToast {
+            id: syncStatusToast
+        }
+
+        Connections {
+            target: Profiles
+            function onCommunityProfileUpdated(profileName) {
+                syncStatusToast.showUpdated(profileName)
+            }
+        }
+
         // VITE_SHOW_CIRCLE: the round display's outline, for development on a square window.
         Rectangle {
             visible: Native.showCircle
