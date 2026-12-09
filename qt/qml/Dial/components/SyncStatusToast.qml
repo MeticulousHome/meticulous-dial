@@ -1,13 +1,20 @@
 // Concept A — Obsidian Micro-Capsule sync confirmation toast on the 480x480 OLED Dial.
-// Mirrors Community's MachineSyncToast.tsx: floats top-center, shows a subtle emerald
-// check badge + "<profile name>  Updated", and auto-dismisses after 2.6 s without
-// intercepting touch or encoder gestures.
+// Mirrors Community's ToastCapsule: floats bottom-center cleanly inside the round
+// 480x480 circular OLED bezel, shows a subtle emerald check badge +
+// "<profile name>  Updated", and auto-dismisses after 2.6 s without intercepting
+// touch or encoder gestures.
+//
+// Circle geometry check (center 240,240; radius 240):
+//   y = 368..412 (height 44, radius 22, y_center = 390, dy = 150)
+//   max width 316 => x_corner_center = 136 => sqrt(136^2 + 150^2) + 22 = 224.5 <= 240
+//   Leaves >= 15 px inside the circular bezel at every corner and clears the
+//   178 px center profile card (bottom y = 329) by 39 px.
 import QtQuick
 
 Item {
     id: root
     anchors.horizontalCenter: parent ? parent.horizontalCenter : undefined
-    y: showing ? 24 : 10
+    y: showing ? 368 : 426
     z: 90
     width: pill.width
     height: pill.height
@@ -35,10 +42,10 @@ Item {
 
     Rectangle {
         id: pill
-        height: 40
-        width: Math.min(row.implicitWidth + 28, 340)
+        height: 44
+        width: Math.min(row.implicitWidth + 28, 316)
         radius: height / 2
-        color: "#F0111215"
+        color: "#FA111215"
         border.width: 1
         border.color: "#6634D399"
 
@@ -58,7 +65,7 @@ Item {
                     anchors.centerIn: parent
                     text: "✓"
                     color: "#34D399"
-                    font.pixelSize: 18
+                    font.pixelSize: 16
                     font.weight: Font.Bold
                 }
             }
@@ -66,7 +73,7 @@ Item {
             Text {
                 text: root.profileName
                 color: "#FFFFFF"
-                font.pixelSize: 18
+                font.pixelSize: 16
                 font.weight: Font.DemiBold
                 elide: Text.ElideRight
                 maximumLineCount: 1
@@ -77,7 +84,7 @@ Item {
             Text {
                 text: "Updated"
                 color: "#34D399"
-                font.pixelSize: 18
+                font.pixelSize: 16
                 font.weight: Font.DemiBold
                 anchors.verticalCenter: parent.verticalCenter
             }
