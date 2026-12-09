@@ -260,6 +260,13 @@ QtObject {
 
     // The backend's "profileHover" event from the app ({ type: focus | scroll, id, from }).
     function onProfileHover(type, profileId) {
+        const poMatch = pourOverProfiles.find(p => p.id === profileId)
+        if (poMatch) {
+            localHoverState = false
+            homeMode = "pour_over_profile"
+            selectedPourOverProfileId = profileId
+            return
+        }
         localHoverState = type === "focus"
         homeMode = "espresso"
         selectedPourOverProfileId = null
@@ -297,9 +304,16 @@ QtObject {
     }
     // getHomeSelection(option) -> { mode, profileIndex, pourOverProfileIndex }
     function homeSelection(option) { return HomeSelection.getHomeSelection(option, homeLayout) }
-    // createDialProfileHover: the event the Dial sends when an espresso card is focused or scrolled to.
+    // createDialProfileHover: the event the Dial sends when an espresso or pour-over card is focused or scrolled to.
     function dialProfileHover(option, type) {
-        return HomeSelection.createDialProfileHover(option, mergedProfiles, pourOverProfileCount, type)
+        const espressoHover = HomeSelection.createDialProfileHover(option, mergedProfiles, pourOverProfileCount, type)
+        if (espressoHover) return espressoHover
+        const selection = homeSelection(option)
+        if (selection.mode === "pour_over_profile" && selection.pourOverProfileIndex !== null) {
+            const profile = pourOverProfiles[selection.pourOverProfileIndex]
+            if (profile && profile.id) return { id: profile.id, from: "dial", type: type }
+        }
+        return null
     }
 
     // ---- profile editing helpers (src/utils/profiles.ts)
