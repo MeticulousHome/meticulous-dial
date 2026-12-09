@@ -7,6 +7,7 @@ import QtQuick.Window
 import Dial
 import Dial.Native
 import "Dial/screens/freepour" as FreePour
+import "Dial/Core/NotificationRoute.js" as NotificationRoute
 import "Dial/screens/freepour/ProfileContract.js" as PourOverContract
 import "Dial/screens/support" as Support
 
@@ -135,15 +136,16 @@ Window {
     }
 
     // useNotificationHandler: any notification takes the screen; when the last one goes, back to where the
-    // Dial was (the home if that screen does not count as a previous one).
+    // Dial was (the home if that screen does not count as a previous one). Not from the boot screen, which
+    // first reports the home as ready: it sets the next screen itself, and that shows what is pending
+    // (NotificationRoute.js).
     function syncNotifications() {
-        if (Notifications.count > 0 && Nav.screen !== "notifications") {
-            Nav.setScreen("notifications")
-            Nav.closeBubble()
-        } else if (Notifications.count === 0 && Nav.screen === "notifications") {
-            const prevRoute = Routes.route(Nav.prev)
-            Nav.setScreen(!Nav.prev || (prevRoute && prevRoute.ignoreAsPrevious) ? "profileHome" : Nav.prev)
-        }
+        const prevRoute = Routes.route(Nav.prev)
+        const next = NotificationRoute.nextScreen(Notifications.count, Nav.screen, Nav.prev,
+                                                  !!(prevRoute && prevRoute.ignoreAsPrevious))
+        if (!next) return
+        Nav.setScreen(next)
+        if (next === "notifications") Nav.closeBubble()
     }
     Connections {
         target: Notifications
