@@ -553,44 +553,61 @@ Item {
         }
     }
 
-    // ---- 4. Paused (`paused`): Unambiguous Finish Rule
+    // ---- 4. Paused (`paused`): Unambiguous Finish Rule + Live Beverage Yield when dripper removed
     Item {
+        id: pausedView
         anchors.fill: parent
         visible: (v2.stage === "paused" || v2.stage === "finish_requested" || v2.stage === "measuring" || v2.stage === "replace_server") && !v2.setupMenuOpen
 
+        readonly property bool hasLiveYield: !!(v2.session && v2.session.beverageG !== null && v2.session.beverageG !== undefined && Number(v2.session.beverageG) > 0)
+
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 78
-            text: "BREWING PAUSED"
-            color: "#fbbf24"
+            y: 66
+            text: pausedView.hasLiveYield ? "DRIPPER REMOVED" : "BREWING PAUSED"
+            color: pausedView.hasLiveYield ? "#34d399" : "#fbbf24"
             font.family: Theme.fontRegular
-            font.pixelSize: 24
+            font.pixelSize: 23
             font.weight: Font.Bold
             font.letterSpacing: 2
         }
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 118
+            y: 102
             text: Geo.formatBrewClock(v2.session ? v2.session.elapsedMs : 0)
             color: "#e7e3da"
             font.family: Theme.fontMono
-            font.pixelSize: 32
+            font.pixelSize: 30
         }
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 168
-            text: Math.round(Number(v2.session ? v2.session.waterPouredG : 0)) + "g"
-            color: "#ffffff"
+            y: 144
+            text: pausedView.hasLiveYield
+                ? (Math.round(Number(v2.session.beverageG)) + "g")
+                : (Math.round(Number(v2.session ? v2.session.waterPouredG : 0)) + "g")
+            color: pausedView.hasLiveYield ? "#34d399" : "#ffffff"
             font.family: Theme.fontMono
-            font.pixelSize: 70
+            font.pixelSize: 72
             font.weight: Font.Light
+        }
+
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 232
+            text: pausedView.hasLiveYield
+                ? ("YIELD · " + Math.round(Number(v2.session ? v2.session.waterPouredG : 0)) + "g POURED")
+                : "WATER POURED"
+            color: "#cbd5e1"
+            font.family: Theme.fontMono
+            font.pixelSize: 18
+            font.weight: Font.Medium
         }
 
         Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 274
+            y: 278
             width: 300
             height: 46
             radius: 23
@@ -609,7 +626,7 @@ Item {
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 342
+            y: 344
             text: "SET BACK TO CONTINUE"
             color: "#94a3b8"
             font.family: Theme.fontRegular
