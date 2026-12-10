@@ -15,10 +15,9 @@ const TEMP_MIN_C = 70
 const TEMP_MAX_C = 100
 
 const SETUP_MENU_ITEMS = [
-    { key: "brewer", label: "BREWER" },
-    { key: "server", label: "SERVER" },
+    { key: "brewer", label: "DRIPPER" },
     { key: "temperature", label: "WATER TEMP" },
-    { key: "weigh_coffee", label: "WEIGH COFFEE" },
+    { key: "server", label: "SERVER" },
     { key: "done", label: "BACK TO BREW" }
 ]
 
@@ -171,6 +170,30 @@ function formatBrewClock(ms) {
     return mins + ":" + (secs < 10 ? "0" + secs : String(secs))
 }
 
+function isPrePourFlashing(session) {
+    if (!session || typeof session !== "object") return false
+    if (String(session.stage || "") !== "waiting") return false
+    if (!session.activeTarget) return false
+    const remMs = Number(session.activeTarget.startTimeMs) - Number(session.elapsedMs || 0)
+    return remMs > 0 && remMs <= 5000
+}
+
+function pourApproachState(session) {
+    if (!session || typeof session !== "object") return "none"
+    if (String(session.stage || "") !== "pouring" || !session.activeTarget) return "none"
+    const stopG = Number(session.activeTarget.stopWeightG || 0)
+    if (stopG <= 0) return "none"
+    const weightG = Math.max(0, Number(session.weightG || 0))
+    const flowGps = Math.max(0, Number(session.flowGps || 0))
+    const remainingG = stopG - weightG
+    // Account for kettle stream cutoff + display lag (~0.5s stop lead, ~1.5s ease-off lead)
+    const stopLeadG = Math.max(2.0, Math.min(8.0, flowGps * 0.55))
+    const easeLeadG = Math.max(5.0, Math.min(14.0, flowGps * 1.4))
+    if (remainingG <= stopLeadG) return "stop"
+    if (remainingG <= easeLeadG) return "ease_off"
+    return "none"
+}
+
 function stageHeadline(session) {
     if (!session || typeof session !== "object") return "POUR OVER"
     const stage = String(session.stage || "idle")
@@ -178,25 +201,31 @@ function stageHeadline(session) {
     const targets = Array.isArray(session.pourTargets) ? session.pourTargets : []
     const pours = Array.isArray(session.pours) ? session.pours : []
 
-    if (stage === "waiting_for_rig") return "PLACE RIG"
-    if (stage === "ready") return "AUTO-TARED"
+    if (stage === "waiting_for_rig") return "SET UP"
+    if (stage === "weigh_coffee") return "ADD COFFEE"
+    if (stage === "ready") return "POUR WATER"
     if (stage === "pouring") {
-        const num = Number(session.activePourNumber) || (pours.length + 1)
+        const approach = pourApproachState(session)
+        if (approach === "stop") return "STOP POURING"
+        if (approach === "ease_off") return "EASE OFF"
+        const num = Number(session.activeTarget ? session.activeTarget.number : (session.activePourNumber || (pours.length + 1)))
         return isGuided && targets.length > 0 ? ("POUR " + num + " OF " + targets.length) : ("POUR " + num)
     }
     if (stage === "waiting") {
         if (isGuided && !session.activeTarget) return "DRAWDOWN"
         if (session.activeTarget) {
             const remMs = Number(session.activeTarget.startTimeMs) - Number(session.elapsedMs || 0)
-            if (remMs <= 0) return "POUR NOW"
+            if (remMs <= 0) return "POUR " + session.activeTarget.number + " NOW"
             if (remMs <= 10000) return "NEXT IN " + Math.ceil(remMs / 1000) + "s"
             return "WAIT · " + formatBrewClock(session.activeTarget.startTimeMs)
         }
         return "WAITING"
     }
-    if (stage === "finish_requested") return "LIFT BREWER"
-    if (stage === "measuring") return "MEASURING"
-    if (stage === "replace_server") return "SERVER REMOVED"
-    if (stage === "result") return "BREW COMPLETE"
+    if (stage === "drawdown") return "DRAWDOWN"
+    if (stage === "paused") return "BREWING PAUSED"
+    if (stage === "finish_requested") return "BREWING PAUSED"
+    if (stage === "measuring") return "SAVING BREW"
+    if (stage === "replace_server") return "BREWING PAUSED"
+    if (stage === "result") return "BREW SAVED"
     return isGuided ? String(session.profileName || "POUR OVER").toUpperCase() : "FREE POUR"
 }
