@@ -102,6 +102,12 @@ Rectangle {
         if (editingKey === "") {
             const item = Geo.SETUP_MENU_ITEMS[menuIndex]
             if (!item || item.key === "done") {
+                applyUpdate({ armReady: true })
+                closeRequested()
+                return
+            }
+            if (item.key === "add_coffee") {
+                applyUpdate({ prepZero: true })
                 closeRequested()
                 return
             }
@@ -169,6 +175,9 @@ Rectangle {
     }
 
     function subtitleFor(key) {
+        if (key === "add_coffee") {
+            return "Tare & add"
+        }
         if (key === "brewer") {
             if (session && session.brewerLabel) {
                 return session.brewerLabel + " (" + Math.round(Number(session.brewerWeightG || 0)) + "g)"
@@ -182,18 +191,15 @@ Rectangle {
             if (session && session.serverWeightG !== null && session.serverWeightG !== undefined) {
                 return "Auto (" + Math.round(Number(session.serverWeightG)) + "g)"
             }
-            return vessels.length > 0 ? "Auto-detect" : "Auto on rig"
+            return vessels.length > 0 ? "Auto-detect" : "Auto"
         }
         if (key === "temperature") {
             return Math.round(Number(session ? session.temperatureC : draftTempC)) + "°C"
         }
-        if (key === "weigh_coffee") {
-            return "Tare & weigh dose"
-        }
-        return "Return to Ready"
+        return "Ready to pour"
     }
 
-    // ---- Main 4-card + Back list view
+    // ---- Main 5-card list view (fits cleanly inside 480x480 OLED circle)
     Item {
         anchors.fill: parent
         visible: overlay.editingKey === ""
@@ -212,8 +218,8 @@ Rectangle {
         Column {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 78
-            width: 356
-            spacing: 10
+            width: 332
+            spacing: 8
 
             Repeater {
                 model: Geo.SETUP_MENU_ITEMS
@@ -221,8 +227,8 @@ Rectangle {
                     required property int index
                     required property var modelData
                     readonly property bool selected: index === overlay.menuIndex
-                    width: 356
-                    height: 62
+                    width: 332
+                    height: 54
                     radius: 14
                     color: selected ? "#14382c" : "#15191d"
                     border.color: selected ? "#34d399" : "#283038"
@@ -243,7 +249,7 @@ Rectangle {
                         anchors.right: parent.right
                         anchors.rightMargin: 16
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 170
+                        width: 156
                         horizontalAlignment: Text.AlignRight
                         elide: Text.ElideRight
                         text: overlay.subtitleFor(modelData.key)
@@ -256,7 +262,7 @@ Rectangle {
         }
     }
 
-    // ---- Sub-editor view (Brewer / Server / Temperature / Weigh Coffee)
+    // ---- Sub-editor view (Brewer / Server / Temperature)
     Item {
         anchors.fill: parent
         visible: overlay.editingKey !== ""
@@ -264,9 +270,9 @@ Rectangle {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 54
-            text: overlay.editingKey === "brewer" ? "SELECT DRIPPER"
-                : overlay.editingKey === "weigh_brewer_base" ? "WEIGH DRIPPER · 1/2"
-                : overlay.editingKey === "weigh_brewer_dry" ? "WEIGH DRIPPER · 2/2"
+            text: overlay.editingKey === "brewer" ? "SELECT BREWER"
+                : overlay.editingKey === "weigh_brewer_base" ? "WEIGH BREWER · 1/2"
+                : overlay.editingKey === "weigh_brewer_dry" ? "WEIGH BREWER · 2/2"
                 : overlay.editingKey === "server" ? "SELECT SERVER"
                 : "WATER TEMPERATURE"
             color: "#94a3b8"
@@ -284,8 +290,8 @@ Rectangle {
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
             text: overlay.editingKey === "weigh_brewer_base"
-                ? "REMOVE DRIPPER (CUP OK)"
-                : "PLACE EMPTY DRY DRIPPER"
+                ? "REMOVE BREWER (SERVER OK)"
+                : "PLACE EMPTY DRY BREWER"
             color: "#34d399"
             font.family: Theme.fontRegular
             font.pixelSize: 19
@@ -303,7 +309,7 @@ Rectangle {
                 if (overlay.editingKey === "temperature") return overlay.draftTempC + "°C"
                 if (overlay.editingKey === "brewer") {
                     const b = overlay.brewers[overlay.draftBrewerIdx]
-                    return b ? b.label : "No saved drippers"
+                    return b ? b.label : "No saved brewers"
                 }
                 if (overlay.editingKey === "server") {
                     const v = overlay.vessels[overlay.draftVesselIdx]
@@ -334,7 +340,7 @@ Rectangle {
             text: {
                 if (overlay.editingKey === "brewer") {
                     const b = overlay.brewers[overlay.draftBrewerIdx]
-                    if (!b) return "Syncing drippers"
+                    if (!b) return "Syncing brewers"
                     const pos = (overlay.draftBrewerIdx + 1) + "/" + overlay.brewers.length + " · "
                     const w = Math.round(Number(b.effectiveWeightG || b.weightG || 0))
                     if (w <= 0) return pos + "Needs dry weigh →"
@@ -342,7 +348,7 @@ Rectangle {
                 }
                 if (overlay.editingKey === "server") {
                     const v = overlay.vessels[overlay.draftVesselIdx]
-                    return v ? (Math.round(Number(v.weightG || 0)) + "g") : "Calculated from rig"
+                    return v ? (Math.round(Number(v.weightG || 0)) + "g") : "From Brewer + Server"
                 }
                 return "TURN DIAL TO ADJUST"
             }
@@ -351,7 +357,7 @@ Rectangle {
             font.pixelSize: 20
         }
 
-        // Primary CTA pill for dripper calibration steps
+        // Primary CTA pill for brewer calibration steps
         Rectangle {
             visible: overlay.editingKey === "weigh_brewer_base" || overlay.editingKey === "weigh_brewer_dry"
             anchors.horizontalCenter: parent.horizontalCenter
@@ -374,7 +380,7 @@ Rectangle {
                     const delta = Math.max(0, Number(overlay.session ? overlay.session.weightG : 0) - overlay.weighBaseG)
                     return delta >= 10
                         ? ("PRESS DIAL · SAVE " + Math.round(delta) + "g")
-                        : "PLACE DRIPPER ON SCALE"
+                        : "PLACE BREWER ON SCALE"
                 }
                 color: {
                     if (overlay.editingKey === "weigh_brewer_dry") {

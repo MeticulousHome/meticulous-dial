@@ -115,7 +115,9 @@ test("rotary dose, water temp, equipment cycling, and rollback fallback stay wit
   assert.equal(shouldFallbackToLegacy({ status: 500 }), false);
   assert.equal(shouldFallbackToLegacy(null), false);
 
-  assert.equal(SETUP_MENU_ITEMS.length, 4);
+  assert.equal(SETUP_MENU_ITEMS.length, 5);
+  assert.equal(SETUP_MENU_ITEMS[0].label, "ADD COFFEE");
+  assert.equal(SETUP_MENU_ITEMS[SETUP_MENU_ITEMS.length - 1].label, "START BREW");
   assert.equal(formatBrewClock(75000), "1:15");
   assert.equal(
     stageHeadline({ mode: "profile", stage: "pouring", activePourNumber: 2, pourTargets: [{}, {}, {}] }),
