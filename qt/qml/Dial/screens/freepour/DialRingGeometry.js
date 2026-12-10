@@ -15,10 +15,11 @@ const TEMP_MIN_C = 70
 const TEMP_MAX_C = 100
 
 const SETUP_MENU_ITEMS = [
-    { key: "brewer", label: "DRIPPER" },
+    { key: "add_coffee", label: "ADD COFFEE" },
+    { key: "brewer", label: "BREWER" },
     { key: "temperature", label: "WATER TEMP" },
     { key: "server", label: "SERVER" },
-    { key: "done", label: "BACK TO BREW" }
+    { key: "done", label: "START BREW" }
 ]
 
 function clamp(value, lo, hi) {
