@@ -28,6 +28,8 @@ import {
   computeRingState,
   cycleEquipmentIndex,
   formatBrewClock,
+  isPrePourFlashing,
+  pourApproachState,
   shouldFallbackToLegacy,
   stageHeadline,
   stepDoseG,
@@ -113,7 +115,7 @@ test("rotary dose, water temp, equipment cycling, and rollback fallback stay wit
   assert.equal(shouldFallbackToLegacy({ status: 500 }), false);
   assert.equal(shouldFallbackToLegacy(null), false);
 
-  assert.equal(SETUP_MENU_ITEMS.length, 5);
+  assert.equal(SETUP_MENU_ITEMS.length, 4);
   assert.equal(formatBrewClock(75000), "1:15");
   assert.equal(
     stageHeadline({ mode: "profile", stage: "pouring", activePourNumber: 2, pourTargets: [{}, {}, {}] }),
@@ -128,6 +130,41 @@ test("rotary dose, water temp, equipment cycling, and rollback fallback stay wit
     }),
     "NEXT IN 4s",
   );
+
+  // 5-second pre-pour flash only fires when settled in waiting with 0 < remMs <= 5000
+  assert.equal(
+    isPrePourFlashing({ stage: "waiting", elapsedMs: 41000, activeTarget: { number: 2, startTimeMs: 45000 } }),
+    true,
+  );
+  assert.equal(
+    isPrePourFlashing({ stage: "waiting", elapsedMs: 38000, activeTarget: { number: 2, startTimeMs: 45000 } }),
+    false,
+  );
+  assert.equal(
+    isPrePourFlashing({ stage: "pouring", elapsedMs: 41000, activeTarget: { number: 2, startTimeMs: 45000 } }),
+    false,
+  );
+
+  // Flow-adaptive approach & stop cues while counting UP to target
+  assert.equal(
+    pourApproachState({ stage: "pouring", weightG: 108, flowGps: 4.0, activeTarget: { stopWeightG: 120 } }),
+    "none",
+  );
+  assert.equal(
+    pourApproachState({ stage: "pouring", weightG: 116, flowGps: 4.0, activeTarget: { stopWeightG: 120 } }),
+    "ease_off",
+  );
+  assert.equal(
+    pourApproachState({ stage: "pouring", weightG: 118.5, flowGps: 4.0, activeTarget: { stopWeightG: 120 } }),
+    "stop",
+  );
+  assert.equal(
+    stageHeadline({ stage: "pouring", weightG: 118.5, flowGps: 4.0, activeTarget: { number: 2, stopWeightG: 120 } }),
+    "STOP POURING",
+  );
+  assert.equal(stageHeadline({ stage: "weigh_coffee" }), "ADD COFFEE");
+  assert.equal(stageHeadline({ stage: "ready" }), "POUR WATER");
+  assert.equal(stageHeadline({ stage: "paused" }), "BREWING PAUSED");
 });
 
 test("all Refined Approach A Pour Over V2 QML files enforce the 18px minimum typography floor", () => {

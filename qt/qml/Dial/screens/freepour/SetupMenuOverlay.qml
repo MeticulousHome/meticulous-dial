@@ -13,13 +13,47 @@ Rectangle {
     property var session: null
     property var equipment: ({ brewers: [], vessels: [] })
     property int menuIndex: 0
-    property string editingKey: ""        // "" | "brewer" | "server" | "temperature" | "weigh_coffee"
+    property string editingKey: ""        // "" | "brewer" | "weigh_brewer_base" | "weigh_brewer_dry" | "server" | "temperature"
     property int draftTempC: 93
     property int draftBrewerIdx: 0
     property int draftVesselIdx: 0
+    property real weighBaseG: 0
+    property var pendingBrewer: null
 
     signal closeRequested()
     signal applyUpdate(var payload)
+
+    function handleContext() {
+        if (editingKey === "weigh_brewer_base" || editingKey === "weigh_brewer_dry") {
+            // Skip dry weighing and select brewer without weight
+            if (pendingBrewer) {
+                applyUpdate({
+                    brewerId: pendingBrewer.id,
+                    brewerLabel: pendingBrewer.label,
+                    brewerWeightG: 0
+                })
+            }
+            editingKey = ""
+            pendingBrewer = null
+            return
+        }
+        if (editingKey !== "") {
+            editingKey = ""
+            return
+        }
+        closeRequested()
+    }
+
+    function handleTare() {
+        if (editingKey === "brewer") {
+            const chosen = brewers[draftBrewerIdx]
+            if (chosen) {
+                pendingBrewer = chosen
+                weighBaseG = session ? Number(session.weightG || 0) : 0
+                editingKey = "weigh_brewer_base"
+            }
+        }
+    }
 
     readonly property var brewers: (equipment && Array.isArray(equipment.brewers)) ? equipment.brewers : []
     readonly property var vessels: (equipment && Array.isArray(equipment.vessels)) ? equipment.vessels : []
@@ -71,11 +105,6 @@ Rectangle {
                 closeRequested()
                 return
             }
-            if (item.key === "weigh_coffee") {
-                applyUpdate({ tareNow: true })
-                editingKey = "weigh_coffee"
-                return
-            }
             editingKey = item.key
             return
         }
@@ -87,12 +116,40 @@ Rectangle {
         if (editingKey === "brewer") {
             const chosen = brewers[draftBrewerIdx]
             if (chosen) {
+                const w = Number(chosen.effectiveWeightG || chosen.weightG || 0)
+                if (w <= 0) {
+                    // Uncalibrated catalog dripper -> open 2-reading dry weigh card!
+                    pendingBrewer = chosen
+                    weighBaseG = session ? Number(session.weightG || 0) : 0
+                    editingKey = "weigh_brewer_base"
+                    return
+                }
                 applyUpdate({
                     brewerId: chosen.id,
                     brewerLabel: chosen.label,
-                    brewerWeightG: Number(chosen.effectiveWeightG || chosen.weightG || 0)
+                    brewerWeightG: w
                 })
             }
+            editingKey = ""
+            return
+        }
+        if (editingKey === "weigh_brewer_base") {
+            weighBaseG = session ? Number(session.weightG || 0) : 0
+            editingKey = "weigh_brewer_dry"
+            return
+        }
+        if (editingKey === "weigh_brewer_dry") {
+            const liveW = session ? Number(session.weightG || 0) : 0
+            const deltaG = Geo.roundTenth(Math.max(0, liveW - weighBaseG))
+            if (pendingBrewer && deltaG >= 10) {
+                applyUpdate({
+                    brewerId: pendingBrewer.id,
+                    brewerLabel: pendingBrewer.label,
+                    brewerWeightG: deltaG,
+                    saveBrewerWeight: true
+                })
+            }
+            pendingBrewer = null
             editingKey = ""
             return
         }
@@ -106,16 +163,6 @@ Rectangle {
             }
             editingKey = ""
             return
-        }
-        if (editingKey === "weigh_coffee") {
-            const liveW = session ? Number(session.weightG || 0) : 0
-            if (liveW >= Geo.DOSE_MIN_G && liveW <= Geo.DOSE_MAX_G) {
-                applyUpdate({ doseG: Geo.roundTenth(liveW), tareNow: true })
-                editingKey = ""
-                closeRequested()
-            } else {
-                editingKey = ""
-            }
         }
     }
 
@@ -215,10 +262,11 @@ Rectangle {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 64
-            text: overlay.editingKey === "brewer" ? "SELECT BREWER"
+            text: overlay.editingKey === "brewer" ? "SELECT DRIPPER"
+                : overlay.editingKey === "weigh_brewer_base" ? "WEIGH DRIPPER · 1/2"
+                : overlay.editingKey === "weigh_brewer_dry" ? "PLACE DRY DRIPPER"
                 : overlay.editingKey === "server" ? "SELECT SERVER"
-                : overlay.editingKey === "temperature" ? "WATER TEMPERATURE"
-                : "WEIGH COFFEE"
+                : "WATER TEMPERATURE"
             color: "#94a3b8"
             font.family: Theme.fontRegular
             font.pixelSize: 20
@@ -228,7 +276,7 @@ Rectangle {
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 165
+            y: 158
             width: 380
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
@@ -236,37 +284,42 @@ Rectangle {
                 if (overlay.editingKey === "temperature") return overlay.draftTempC + "°C"
                 if (overlay.editingKey === "brewer") {
                     const b = overlay.brewers[overlay.draftBrewerIdx]
-                    return b ? b.label : "No saved brewers"
+                    return b ? b.label : "No saved drippers"
                 }
                 if (overlay.editingKey === "server") {
                     const v = overlay.vessels[overlay.draftVesselIdx]
                     return v ? v.name : "Auto-detected"
                 }
-                return Math.max(0, Number(overlay.session ? overlay.session.weightG : 0)).toFixed(1) + "g"
+                if (overlay.editingKey === "weigh_brewer_base") {
+                    return Math.max(0, Number(overlay.session ? overlay.session.weightG : 0)).toFixed(1) + "g"
+                }
+                const delta = Math.max(0, Number(overlay.session ? overlay.session.weightG : 0) - overlay.weighBaseG)
+                return "+" + delta.toFixed(1) + "g"
             }
             color: "#ffffff"
-            font.family: overlay.editingKey === "temperature" || overlay.editingKey === "weigh_coffee" ? Theme.fontMono : Theme.fontRegular
-            font.pixelSize: overlay.editingKey === "temperature" || overlay.editingKey === "weigh_coffee" ? 80 : 34
+            font.family: overlay.editingKey === "temperature" || overlay.editingKey === "weigh_brewer_base" || overlay.editingKey === "weigh_brewer_dry" ? Theme.fontMono : Theme.fontRegular
+            font.pixelSize: overlay.editingKey === "temperature" || overlay.editingKey === "weigh_brewer_base" || overlay.editingKey === "weigh_brewer_dry" ? 74 : 34
             font.weight: Font.Light
         }
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 268
+            y: 266
             text: {
                 if (overlay.editingKey === "brewer") {
                     const b = overlay.brewers[overlay.draftBrewerIdx]
-                    if (!b) return "Syncing brewers from Community"
+                    if (!b) return "Syncing drippers"
                     const pos = (overlay.draftBrewerIdx + 1) + "/" + overlay.brewers.length + " · "
                     const w = Math.round(Number(b.effectiveWeightG || b.weightG || 0))
-                    if (w <= 0) return pos + "Weigh on brew"
+                    if (w <= 0) return pos + "Weigh once →"
                     return pos + (b.isEstimate ? "~" : "") + w + "g" + (b.isEstimate ? " est." : "")
                 }
+                if (overlay.editingKey === "weigh_brewer_base") return "CLEAR SCALE OR KEEP CUP"
+                if (overlay.editingKey === "weigh_brewer_dry") return "DRY & EMPTY DRIPPER"
                 if (overlay.editingKey === "server") {
                     const v = overlay.vessels[overlay.draftVesselIdx]
                     return v ? (Math.round(Number(v.weightG || 0)) + "g") : "Calculated from rig"
                 }
-                if (overlay.editingKey === "weigh_coffee") return "ADD 5–60g COFFEE ON SCALE"
                 return "TURN DIAL TO ADJUST"
             }
             color: "#34d399"
@@ -276,13 +329,15 @@ Rectangle {
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 374
-            text: "PRESS DIAL TO CONFIRM"
+            y: 368
+            text: overlay.editingKey === "weigh_brewer_base" ? "PRESS TO LOCK BASE · ⋯ SKIP"
+                : overlay.editingKey === "weigh_brewer_dry" ? "PRESS TO SAVE · ⋯ SKIP"
+                : "PRESS DIAL TO CONFIRM"
             color: "#e7e3da"
             font.family: Theme.fontRegular
-            font.pixelSize: 19
+            font.pixelSize: 18
             font.weight: Font.DemiBold
-            font.letterSpacing: 1.5
+            font.letterSpacing: 1
         }
     }
 }
