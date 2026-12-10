@@ -141,14 +141,16 @@ Rectangle {
         if (editingKey === "weigh_brewer_dry") {
             const liveW = session ? Number(session.weightG || 0) : 0
             const deltaG = Geo.roundTenth(Math.max(0, liveW - weighBaseG))
-            if (pendingBrewer && deltaG >= 10) {
-                applyUpdate({
-                    brewerId: pendingBrewer.id,
-                    brewerLabel: pendingBrewer.label,
-                    brewerWeightG: deltaG,
-                    saveBrewerWeight: true
-                })
+            if (!pendingBrewer || deltaG < 10) {
+                // Keep waiting until the dry dripper is placed on the scale (>= 10g).
+                return
             }
+            applyUpdate({
+                brewerId: pendingBrewer.id,
+                brewerLabel: pendingBrewer.label,
+                brewerWeightG: deltaG,
+                saveBrewerWeight: true
+            })
             pendingBrewer = null
             editingKey = ""
             return
@@ -261,10 +263,10 @@ Rectangle {
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 64
+            y: 54
             text: overlay.editingKey === "brewer" ? "SELECT DRIPPER"
                 : overlay.editingKey === "weigh_brewer_base" ? "WEIGH DRIPPER · 1/2"
-                : overlay.editingKey === "weigh_brewer_dry" ? "PLACE DRY DRIPPER"
+                : overlay.editingKey === "weigh_brewer_dry" ? "WEIGH DRIPPER · 2/2"
                 : overlay.editingKey === "server" ? "SELECT SERVER"
                 : "WATER TEMPERATURE"
             color: "#94a3b8"
@@ -275,8 +277,25 @@ Rectangle {
         }
 
         Text {
+            visible: overlay.editingKey === "weigh_brewer_base" || overlay.editingKey === "weigh_brewer_dry"
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 158
+            y: 94
+            width: 360
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
+            text: overlay.editingKey === "weigh_brewer_base"
+                ? "REMOVE DRIPPER (CUP OK)"
+                : "PLACE EMPTY DRY DRIPPER"
+            color: "#34d399"
+            font.family: Theme.fontRegular
+            font.pixelSize: 19
+            font.weight: Font.DemiBold
+            font.letterSpacing: 0.6
+        }
+
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: (overlay.editingKey === "weigh_brewer_base" || overlay.editingKey === "weigh_brewer_dry") ? 140 : 158
             width: 380
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
@@ -296,26 +315,31 @@ Rectangle {
                 const delta = Math.max(0, Number(overlay.session ? overlay.session.weightG : 0) - overlay.weighBaseG)
                 return "+" + delta.toFixed(1) + "g"
             }
-            color: "#ffffff"
+            color: {
+                if (overlay.editingKey === "weigh_brewer_dry") {
+                    const delta = Math.max(0, Number(overlay.session ? overlay.session.weightG : 0) - overlay.weighBaseG)
+                    return delta >= 10 ? "#34d399" : "#ffffff"
+                }
+                return "#ffffff"
+            }
             font.family: overlay.editingKey === "temperature" || overlay.editingKey === "weigh_brewer_base" || overlay.editingKey === "weigh_brewer_dry" ? Theme.fontMono : Theme.fontRegular
             font.pixelSize: overlay.editingKey === "temperature" || overlay.editingKey === "weigh_brewer_base" || overlay.editingKey === "weigh_brewer_dry" ? 74 : 34
             font.weight: Font.Light
         }
 
         Text {
+            visible: overlay.editingKey !== "weigh_brewer_base" && overlay.editingKey !== "weigh_brewer_dry"
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 266
+            y: 256
             text: {
                 if (overlay.editingKey === "brewer") {
                     const b = overlay.brewers[overlay.draftBrewerIdx]
                     if (!b) return "Syncing drippers"
                     const pos = (overlay.draftBrewerIdx + 1) + "/" + overlay.brewers.length + " · "
                     const w = Math.round(Number(b.effectiveWeightG || b.weightG || 0))
-                    if (w <= 0) return pos + "Weigh once →"
+                    if (w <= 0) return pos + "Needs dry weigh →"
                     return pos + (b.isEstimate ? "~" : "") + w + "g" + (b.isEstimate ? " est." : "")
                 }
-                if (overlay.editingKey === "weigh_brewer_base") return "CLEAR SCALE OR KEEP CUP"
-                if (overlay.editingKey === "weigh_brewer_dry") return "DRY & EMPTY DRIPPER"
                 if (overlay.editingKey === "server") {
                     const v = overlay.vessels[overlay.draftVesselIdx]
                     return v ? (Math.round(Number(v.weightG || 0)) + "g") : "Calculated from rig"
@@ -327,17 +351,67 @@ Rectangle {
             font.pixelSize: 20
         }
 
+        // Primary CTA pill for dripper calibration steps
+        Rectangle {
+            visible: overlay.editingKey === "weigh_brewer_base" || overlay.editingKey === "weigh_brewer_dry"
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 266
+            width: 316
+            height: 46
+            radius: 23
+            color: {
+                if (overlay.editingKey === "weigh_brewer_dry") {
+                    const delta = Math.max(0, Number(overlay.session ? overlay.session.weightG : 0) - overlay.weighBaseG)
+                    return delta >= 10 ? "#34d399" : "#243038"
+                }
+                return "#34d399"
+            }
+
+            Text {
+                anchors.centerIn: parent
+                text: {
+                    if (overlay.editingKey === "weigh_brewer_base") return "PRESS DIAL · ZERO SCALE"
+                    const delta = Math.max(0, Number(overlay.session ? overlay.session.weightG : 0) - overlay.weighBaseG)
+                    return delta >= 10
+                        ? ("PRESS DIAL · SAVE " + Math.round(delta) + "g")
+                        : "PLACE DRIPPER ON SCALE"
+                }
+                color: {
+                    if (overlay.editingKey === "weigh_brewer_dry") {
+                        const delta = Math.max(0, Number(overlay.session ? overlay.session.weightG : 0) - overlay.weighBaseG)
+                        return delta >= 10 ? "#06140f" : "#cbd5e1"
+                    }
+                    return "#06140f"
+                }
+                font.family: Theme.fontRegular
+                font.pixelSize: 19
+                font.weight: Font.Bold
+                font.letterSpacing: 0.6
+            }
+        }
+
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 368
-            text: overlay.editingKey === "weigh_brewer_base" ? "PRESS TO LOCK BASE · ⋯ SKIP"
-                : overlay.editingKey === "weigh_brewer_dry" ? "PRESS TO SAVE · ⋯ SKIP"
+            y: (overlay.editingKey === "weigh_brewer_base" || overlay.editingKey === "weigh_brewer_dry") ? 332 : 332
+            text: overlay.editingKey === "weigh_brewer_base" || overlay.editingKey === "weigh_brewer_dry"
+                ? "CONTEXT BUTTON · SKIP"
                 : "PRESS DIAL TO CONFIRM"
             color: "#e7e3da"
             font.family: Theme.fontRegular
             font.pixelSize: 18
             font.weight: Font.DemiBold
-            font.letterSpacing: 1
+            font.letterSpacing: 0.8
+        }
+
+        Text {
+            visible: overlay.editingKey === "brewer"
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 366
+            text: "TARE BUTTON · RE-WEIGH"
+            color: "#94a3b8"
+            font.family: Theme.fontRegular
+            font.pixelSize: 18
+            font.weight: Font.Medium
         }
     }
 }

@@ -39,9 +39,22 @@ Item {
         PourOverSession.abort().then(() => Nav.setScreen("profileHome"))
     }
 
+    property string _prevStage: ""
+
+    Component.onCompleted: {
+        _prevStage = stage
+    }
+
     onStageChanged: {
-        // Automatically open the scrubbable Summary & Overview Chart once the brew finishes.
-        if (stage === "result" && !setupMenuOpen) {
+        const wasBrewing = _prevStage === "pouring"
+            || _prevStage === "waiting"
+            || _prevStage === "drawdown"
+            || _prevStage === "paused"
+            || _prevStage === "finish_requested"
+            || _prevStage === "measuring"
+        _prevStage = stage
+        // Automatically open the scrubbable Summary & Overview Chart only on a fresh brew finish.
+        if (stage === "result" && wasBrewing && !setupMenuOpen) {
             Nav.setScreen("freePourHistory")
         }
     }
@@ -99,8 +112,8 @@ Item {
             v2.handleAbort()
         }
 
-        // Physical Tare button: Weigh Coffee / Re-zero in Setup, or Back in Ready.
-        onSingleTare: {
+        // Physical Tare button (instant on press-down; Scale.qml yields during Pour Over V2).
+        onTareDown: {
             if (v2.setupMenuOpen) {
                 setupOverlay.handleTare()
                 return
@@ -252,7 +265,7 @@ Item {
         // Primary CTA pill: Coffee is in -> Ready
         Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 292
+            y: 284
             width: 316
             height: 46
             radius: 23
@@ -271,13 +284,24 @@ Item {
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 356
-            text: "TARE: WEIGH · ⋯: SETTINGS"
+            y: 342
+            text: "TARE BUTTON · WEIGH COFFEE"
             color: "#cbd5e1"
             font.family: Theme.fontRegular
             font.pixelSize: 18
             font.weight: Font.Medium
-            font.letterSpacing: 0.8
+            font.letterSpacing: 0.6
+        }
+
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 372
+            text: "CONTEXT BUTTON · SETTINGS"
+            color: "#94a3b8"
+            font.family: Theme.fontRegular
+            font.pixelSize: 18
+            font.weight: Font.Medium
+            font.letterSpacing: 0.6
         }
     }
 

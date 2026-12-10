@@ -24,13 +24,14 @@ QtObject {
 
     function applyLiveState(data) {
         if (!data || typeof data !== "object") return
-        const wasActive = !!(state && state.active)
+        const wasLive = !!(state && state.active && state.stage !== "result" && state.stage !== "idle")
         state = data
         lastError = ""
         sessionUpdated(data)
-        if (data.active) {
+        const isLive = !!(data.active && data.stage !== "result" && data.stage !== "idle")
+        if (isLive) {
             Idle.resetTimer()
-            if (!wasActive && Nav.screen === "profileHome") {
+            if (!wasLive && Nav.screen === "profileHome") {
                 Nav.setScreen("freePour")
             }
         }
