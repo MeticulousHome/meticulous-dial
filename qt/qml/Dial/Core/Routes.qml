@@ -28,7 +28,7 @@ QtObject {
 
     readonly property var order: [
         "deviceInfoQR", "masterCalibrationLock", "timeZoneConfig", "timeDate", "timeConfig", "dateConfig",
-        "OSStatus", "ready", "settings", "community", "profileHome", "barometer", "pressetSettings", "pressure",
+        "OSStatus", "ready", "settings", "community", "profileHome", "barometer", "defaultProfiles", "pressetSettings", "pressure",
         "piston_position", "retraction_volume", "tare_behavior", "motor_power", "time", "weight", "flow",
         "temperature", "output", "manual-purge", "heating", "calibrateScale", "dose", "name",
         "selectLetterCountry", "countrySettings", "timeZoneSettings", "notifications", "wifiSettings",
@@ -55,6 +55,7 @@ QtObject {
         profileHome: { url: s("home/ProfileHome.qml"), parentTitle: profilesTitle },
         barometer: { url: s("brew/Barometer.qml"), title: selectStatProfileName, bottomStatusHidden: true,
                      animationDirectionFrom: { "manual-purge": "in", heating: "in" } },
+        defaultProfiles: { url: s("profile/DefaultProfiles.qml"), title: "new profile", bottomStatusHidden: true, parent: "profileHome" },
         pressetSettings: { url: s("profile/PressetSettings.qml"), title: activeProfilesTitle, bottomStatusHidden: true, parent: "profileHome" },
         pressure: { url: s("profile/SettingNumerical.qml"), title: activeProfilesTitle, bottomTitle: "pressure", props: { type: "pressure" }, bottomStatusHidden: true, parent: "pressetSettings" },
         piston_position: { url: s("profile/SettingNumerical.qml"), title: activeProfilesTitle, bottomTitle: "piston position", props: { type: "piston_position" }, bottomStatusHidden: true, parent: "pressetSettings" },

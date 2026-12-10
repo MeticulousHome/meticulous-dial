@@ -22,6 +22,9 @@ DEFAULT_KEYS = list("abcdefghijklmnopqrstuvwxyz1234567890") + ["space", "ok", "b
 # ---- the backend
 def default_profile(backend) -> dict:
     _, defaults = backend.get("/api/v1/profile/defaults")
+    for profile in defaults["default"]:
+        if str(profile.get("name", "")).strip().lower() == "simple":
+            return dict(profile)
     return dict(defaults["default"][0])
 
 
@@ -84,11 +87,13 @@ def go_home(screen):
     screen.wait_for_home()
 
 
-def open_new_profile(screen):
-    """The "new" card opens the editor on a new profile made from the backend's Simple."""
+def open_new_profile(screen, template_name="Simple"):
+    """The "new" card opens the curated + Simple picker; selecting a template opens the editor."""
     go_home(screen)
     screen.go_to_card("new")
     screen.controls.push()
+    screen.wait_for_route("defaultProfiles")
+    screen.select(template_name)
     screen.wait_for_route("pressetSettings")
     screen.wait_for_focus("Name")
 
@@ -264,6 +269,28 @@ def test_deleting_a_profile_from_the_menu_removes_it_everywhere(screen, backend,
     while profile["name"] in screen.cards() and time.monotonic() < deadline:
         time.sleep(0.1)
     assert profile["name"] not in screen.cards()
+
+
+# ---- the picker
+def test_new_card_lists_all_curated_defaults_and_simple(screen, backend):
+    """Pressing '+' opens DefaultProfiles showing every backend default (curated + Simple) and Back."""
+    _, defaults = backend.get("/api/v1/profile/defaults")
+    expected = [p["name"] for p in defaults["default"]] + ["Back"]
+    go_home(screen)
+    screen.go_to_card("new")
+    screen.controls.push()
+    screen.wait_for_route("defaultProfiles")
+    seen = [screen.focused()]
+    for _ in range(len(expected) + 4):
+        screen.controls._button("ENCODER_CLOCKWISE")
+        time.sleep(0.25)
+        if screen.focused() == seen[-1]:
+            break
+        seen.append(screen.focused())
+    assert seen == expected, seen
+    # Selecting Back returns home cleanly.
+    screen.controls.push()
+    screen.wait_for_home()
 
 
 # ---- the editor

@@ -278,15 +278,8 @@ Item {
                     Nav.setScreen("unlock")
                     return
                 }
-                const template = Profiles.simpleProfile
-                if (!template) {
-                    Profiles.refetchDefaults()
-                    return
-                }
-                Profiles.settingsIndex = 0
-                Profiles.isCreatingProfile = true
-                Profiles.settingsProfile = Profiles.addSettingsToProfile(Profiles.newProfileFromTemplate(template))
-                Nav.setScreen("pressetSettings")
+                Profiles.refetchDefaults()
+                Nav.setScreen("defaultProfiles")
                 Nav.closeBubble()
             } else if (option === Profiles.freePourOptionIndex || Profiles.homeSelection(option).mode === "pour_over_profile") {
                 if (!home.homeHoverState) {
