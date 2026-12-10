@@ -170,9 +170,14 @@ Item {
         onDoubleTare: scale.closeScale()
         onContext: scale.closeScale()
     }
-    // On the screens without the overlay a tare press tares right away.
+    // On the screens without the overlay a tare press tares right away — except Pour Over V2,
+    // which owns the Tare button via atomic software baselines (preventing hardware-tare races).
     GestureHandler {
-        enabled: !(Stats.extracting || Nav.bubbleInterceptsGesture || scale.noScalePopUpScreens.indexOf(Nav.screen) < 0)
+        enabled: !(Stats.extracting
+                   || Nav.bubbleInterceptsGesture
+                   || scale.noScalePopUpScreens.indexOf(Nav.screen) < 0
+                   || (PourOverSession.backendSupported
+                       && (Nav.screen === "freePour" || Nav.screen === "guidedPourOver")))
         onTareDown: scale.tare()
     }
 

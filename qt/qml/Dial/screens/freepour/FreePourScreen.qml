@@ -135,7 +135,17 @@ Item {
         Log.logFreePour("screen_entered", { runId: runId, stage: "temperature", mode: profile ? "profile" : "free_pour",
                                             profile_id: profile ? profile.id : null })
         if (testScale === null && PourOverSession.backendSupported) {
-            if (PourOverSession.active) {
+            const curState = PourOverSession.state
+            const curStage = PourOverSession.stage
+            const isInFlight = PourOverSession.active && curStage !== "result" && curStage !== "idle"
+            const isActivelyBrewing = curStage === "pouring" || curStage === "waiting" || curStage === "drawdown" || curStage === "paused"
+            const matchesSelection = curState && (
+                profile
+                    ? (curState.mode === "profile" && curState.profileId === profile.id)
+                    : (curState.mode === "free_pour")
+            )
+            if (isInFlight && (isActivelyBrewing || matchesSelection)) {
+                PourOverSession.refreshEquipment()
                 v2Mode = true
             } else {
                 const startPayload = {
