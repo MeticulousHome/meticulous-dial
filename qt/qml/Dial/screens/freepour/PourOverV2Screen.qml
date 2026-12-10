@@ -29,6 +29,14 @@ Item {
     readonly property string approachState: Geo.pourApproachState(session)
     readonly property real targetWaterG: isGuided ? Math.round(Number(session ? session.targetWaterG : 0)) : Math.round(doseG * 16)
     readonly property string ratioText: isGuided && ringState.ratioLabel ? ringState.ratioLabel : "1:16"
+    readonly property bool prepRigSettled: !!(session && (session.prepRigSettled || stage === "weigh_coffee"))
+    readonly property real prepCoffeeG: (session && session.prepCoffeeG !== null && session.prepCoffeeG !== undefined)
+        ? Math.max(0, Number(session.prepCoffeeG))
+        : (stage === "weigh_coffee" ? liveWeightG : 0)
+    readonly property bool prepSuspiciousHardware: !!(session && session.prepSuspiciousHardware)
+    readonly property real prepAutoArmProgress: (session && Number(session.prepAutoArmProgress) > 0)
+        ? Math.min(1, Number(session.prepAutoArmProgress))
+        : 0
 
     readonly property string dialProbe_freePourStage: stage
     readonly property int dialProbe_freePourPours: session && Array.isArray(session.pours) ? session.pours.length : 0
@@ -67,7 +75,7 @@ Item {
                 setupOverlay.handleTurn("left")
                 return
             }
-            if (v2.stage === "waiting_for_rig") {
+            if (v2.stage === "waiting_for_rig" || v2.stage === "weigh_coffee") {
                 const nextDose = Geo.stepDoseG(v2.doseG, "left")
                 PourOverSession.update({ doseG: nextDose })
             }
@@ -78,7 +86,7 @@ Item {
                 setupOverlay.handleTurn("right")
                 return
             }
-            if (v2.stage === "waiting_for_rig") {
+            if (v2.stage === "waiting_for_rig" || v2.stage === "weigh_coffee") {
                 const nextDose = Geo.stepDoseG(v2.doseG, "right")
                 PourOverSession.update({ doseG: nextDose })
             }
@@ -181,14 +189,20 @@ Item {
         }
     }
 
-        // ---- 1A. Set Up (`waiting_for_rig`): Ratio (1:16), 15g default, Twist dose, Tare adds coffee, Context opens Setup
+    // ---- 1. Unified Set Up & Add Coffee (`waiting_for_rig` | `weigh_coffee`)
+    // Auto-latches Brewer + Server on settle -> shows "ADD COFFEE" in center box -> fills live
+    // with coffee dose as grounds are added and auto-arms `POUR WATER` after 2s steady in range.
     Item {
+        id: unifiedSetupView
         anchors.fill: parent
-        visible: v2.stage === "waiting_for_rig" && !v2.setupMenuOpen
+        visible: (v2.stage === "waiting_for_rig" || v2.stage === "weigh_coffee") && !v2.setupMenuOpen
+
+        readonly property bool hasCoffee: v2.prepRigSettled && v2.prepCoffeeG >= 0.5
+        readonly property bool doseInRange: hasCoffee && !v2.prepSuspiciousHardware && v2.prepCoffeeG >= 5.0
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 44
+            y: 42
             width: 310
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
@@ -203,7 +217,7 @@ Item {
         // Settings preview pill (Context button edits Brewer, Server & Water Temp)
         Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 74
+            y: 72
             width: Math.min(344, pillText.implicitWidth + 28)
             height: 34
             radius: 17
@@ -228,10 +242,10 @@ Item {
             }
         }
 
-        // Recipe Dose & Ratio line (15g · 1:16 -> 240g, Twist to set dose)
+        // Recipe Dose & Ratio line (scales live when twisting Dial OR adding coffee)
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 118
+            y: 116
             text: (Math.abs(v2.doseG - Math.round(v2.doseG)) < 0.05 ? Math.round(v2.doseG) : v2.doseG.toFixed(1)) + "g · " + v2.ratioText + " → " + v2.targetWaterG + "g"
             color: "#34d399"
             font.family: Theme.fontMono
@@ -239,171 +253,132 @@ Item {
             font.weight: Font.DemiBold
         }
 
-        Text {
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 148
-            text: "TWIST TO SET DOSE"
-            color: "#64748b"
-            font.family: Theme.fontRegular
-            font.pixelSize: 18
-            font.weight: Font.Medium
-            font.letterSpacing: 0.8
-        }
-
-        // Explicit scale label so live weight is unmistakably Brewer + Server (not coffee dose)
-        Text {
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 184
-            text: v2.liveWeightG >= 5 ? "BREWER + SERVER" : "PLACE BREWER + SERVER"
-            color: "#94a3b8"
-            font.family: Theme.fontRegular
-            font.pixelSize: 18
-            font.weight: Font.Medium
-            font.letterSpacing: 1
-        }
-
-        // Live scale weight for immediate physical feedback when placing Brewer + Server
-        Text {
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 208
-            text: v2.liveWeightG.toFixed(1) + "g"
-            color: "#ffffff"
-            font.family: Theme.fontMono
-            font.pixelSize: 50
-            font.weight: Font.Light
-            font.letterSpacing: -2
-        }
-
-        // Primary CTA pill: Start Brew -> Ready
+        // Interactive Hero Box: PLACE BREWER + SERVER -> ADD COFFEE -> LIVE DOSE (or amber BREWER? PRESS TARE)
         Rectangle {
+            id: coffeeBox
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 280
-            width: 316
-            height: 46
-            radius: 23
-            color: "#34d399"
-
-            Text {
-                anchors.centerIn: parent
-                text: "PRESS DIAL · START BREW"
-                color: "#06140f"
-                font.family: Theme.fontRegular
-                font.pixelSize: 19
-                font.weight: Font.Bold
-                font.letterSpacing: 0.8
-            }
-        }
-
-        Text {
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 340
-            text: "TARE BUTTON · ADD COFFEE"
-            color: "#cbd5e1"
-            font.family: Theme.fontRegular
-            font.pixelSize: 18
-            font.weight: Font.Medium
-            font.letterSpacing: 0.6
-        }
-
-        Text {
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 372
-            text: "CONTEXT · BREW SETUP"
-            color: "#94a3b8"
-            font.family: Theme.fontRegular
-            font.pixelSize: 18
-            font.weight: Font.Medium
-            font.letterSpacing: 0.6
-        }
-    }
-
-    // ---- 1B. Add Coffee (`weigh_coffee`): after pressing Tare or picking Add Coffee in Brew Setup
-    Item {
-        id: addCoffeeView
-        anchors.fill: parent
-        visible: v2.stage === "weigh_coffee" && !v2.setupMenuOpen
-
-        readonly property bool hasCoffee: v2.liveWeightG >= 0.5
-        readonly property bool doseInRange: v2.liveWeightG >= 5.0 && v2.liveWeightG <= 60.0
-
-        Text {
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 52
-            text: "ADD COFFEE"
-            color: "#60a5fa"
-            font.family: Theme.fontRegular
-            font.pixelSize: 22
-            font.weight: Font.Bold
-            font.letterSpacing: 2
-        }
-
-        Rectangle {
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 88
-            width: Math.min(340, weighTargetText.implicitWidth + 28)
-            height: 36
-            radius: 18
-            color: "#14382c"
-            border.color: "#34d399"
-            border.width: 1
-
-            Text {
-                id: weighTargetText
-                anchors.centerIn: parent
-                text: (Math.abs(v2.doseG - Math.round(v2.doseG)) < 0.05 ? Math.round(v2.doseG) : v2.doseG.toFixed(1)) + "g · " + v2.ratioText + " → " + v2.targetWaterG + "g"
-                color: "#34d399"
-                font.family: Theme.fontMono
-                font.pixelSize: 18
-                font.weight: Font.DemiBold
-            }
-        }
-
-        // Empty-field input box that fills in live as coffee grounds are added
-        Rectangle {
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 142
-            width: 276
-            height: 114
+            y: 154
+            width: 304
+            height: 112
             radius: 20
+            clip: true
             color: "#11161b"
-            border.color: addCoffeeView.doseInRange ? "#34d399" : (addCoffeeView.hasCoffee ? "#60a5fa" : "#3b4754")
+            border.color: v2.prepSuspiciousHardware ? "#fbbf24"
+                        : unifiedSetupView.doseInRange ? "#34d399"
+                        : v2.prepRigSettled ? "#3b82f6"
+                        : "#2a353d"
             border.width: 2
 
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                y: 10
-                text: addCoffeeView.hasCoffee ? (v2.liveWeightG.toFixed(1) + "g") : "— . — g"
-                color: addCoffeeView.hasCoffee ? "#ffffff" : "#64748b"
-                font.family: Theme.fontMono
-                font.pixelSize: 58
-                font.weight: Font.Light
-                font.letterSpacing: -2
+            // Subtle 2-second auto-arm progress bar along the bottom inside edge
+            Rectangle {
+                visible: v2.prepAutoArmProgress > 0 && !v2.prepSuspiciousHardware
+                anchors.left: parent.left
+                anchors.bottom: parent.bottom
+                height: 5
+                width: Math.round(parent.width * v2.prepAutoArmProgress)
+                color: "#34d399"
             }
 
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                y: 80
-                text: addCoffeeView.hasCoffee ? "COFFEE ADDED" : "POUR GROUNDS IN BREWER"
-                color: addCoffeeView.doseInRange ? "#34d399" : "#94a3b8"
-                font.family: Theme.fontRegular
-                font.pixelSize: 18
-                font.weight: Font.Medium
-                font.letterSpacing: 0.4
+            // State 1: Empty / moving scale
+            Column {
+                visible: !v2.prepRigSettled
+                anchors.centerIn: parent
+                spacing: 4
+
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: "PLACE BREWER + SERVER"
+                    color: "#cbd5e1"
+                    font.family: Theme.fontRegular
+                    font.pixelSize: 20
+                    font.weight: Font.Bold
+                    font.letterSpacing: 0.6
+                }
+
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: v2.liveWeightG.toFixed(1) + "g · TWIST DOSE"
+                    color: "#64748b"
+                    font.family: Theme.fontMono
+                    font.pixelSize: 18
+                    font.weight: Font.Medium
+                }
+            }
+
+            // State 2: Brewer + Server settled -> waiting for coffee grounds
+            Column {
+                visible: v2.prepRigSettled && !unifiedSetupView.hasCoffee
+                anchors.centerIn: parent
+                spacing: 4
+
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: "ADD COFFEE"
+                    color: "#60a5fa"
+                    font.family: Theme.fontRegular
+                    font.pixelSize: 28
+                    font.weight: Font.Bold
+                    font.letterSpacing: 1.5
+                }
+
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: "OR PRESS DIAL IF IN"
+                    color: "#94a3b8"
+                    font.family: Theme.fontRegular
+                    font.pixelSize: 18
+                    font.weight: Font.Medium
+                    font.letterSpacing: 0.4
+                }
+            }
+
+            // State 3: Coffee added (or amber warning for uncalibrated lightweight brewer)
+            Column {
+                visible: unifiedSetupView.hasCoffee
+                anchors.centerIn: parent
+                spacing: 2
+
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: (v2.prepSuspiciousHardware ? "+" : "") + v2.prepCoffeeG.toFixed(1) + "g"
+                    color: v2.prepSuspiciousHardware ? "#fbbf24" : "#ffffff"
+                    font.family: Theme.fontMono
+                    font.pixelSize: 54
+                    font.weight: Font.Light
+                    font.letterSpacing: -2
+                }
+
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: v2.prepSuspiciousHardware
+                        ? "BREWER? PRESS TARE"
+                        : (v2.prepAutoArmProgress > 0.05 ? "READY TO POUR…" : "COFFEE DOSE")
+                    color: v2.prepSuspiciousHardware ? "#fbbf24"
+                         : unifiedSetupView.doseInRange ? "#34d399"
+                         : "#94a3b8"
+                    font.family: Theme.fontRegular
+                    font.pixelSize: 18
+                    font.weight: v2.prepSuspiciousHardware ? Font.Bold : Font.Medium
+                    font.letterSpacing: 0.6
+                }
             }
         }
 
+        // Primary CTA pill: Start Brew -> Ready (works immediately whether coffee was weighed or pre-loaded)
         Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 280
+            y: 282
             width: 316
             height: 46
             radius: 23
-            color: "#34d399"
+            color: v2.prepSuspiciousHardware ? "#243038" : "#34d399"
 
             Text {
                 anchors.centerIn: parent
-                text: "PRESS DIAL · START BREW"
-                color: "#06140f"
+                text: v2.prepSuspiciousHardware
+                    ? ("PRESS DIAL · USE " + Math.round(v2.prepCoffeeG) + "g")
+                    : "PRESS DIAL · START BREW"
+                color: v2.prepSuspiciousHardware ? "#cbd5e1" : "#06140f"
                 font.family: Theme.fontRegular
                 font.pixelSize: 19
                 font.weight: Font.Bold
@@ -414,11 +389,12 @@ Item {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 344
-            text: "TARE BUTTON · RE-ZERO"
-            color: "#cbd5e1"
+            text: "TARE BUTTON · ZERO"
+            color: v2.prepSuspiciousHardware ? "#fbbf24" : "#cbd5e1"
             font.family: Theme.fontRegular
             font.pixelSize: 18
-            font.weight: Font.Medium
+            font.weight: v2.prepSuspiciousHardware ? Font.Bold : Font.Medium
+            font.letterSpacing: 0.6
         }
 
         Text {
@@ -429,6 +405,7 @@ Item {
             font.family: Theme.fontRegular
             font.pixelSize: 18
             font.weight: Font.Medium
+            font.letterSpacing: 0.6
         }
     }
 
