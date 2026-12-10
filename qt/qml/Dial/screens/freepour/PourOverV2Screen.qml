@@ -544,7 +544,9 @@ Item {
 
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: "PRESS DIAL TO FINISH"
+                text: (v2.session && Number(v2.session.brewerWeightG) > 0)
+                    ? "LIFT DRIPPER TO FINISH"
+                    : "PRESS DIAL TO FINISH"
                 color: "#94a3b8"
                 font.family: Theme.fontRegular
                 font.pixelSize: 18
@@ -564,7 +566,7 @@ Item {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 66
-            text: pausedView.hasLiveYield ? "DRIPPER REMOVED" : "BREWING PAUSED"
+            text: pausedView.hasLiveYield ? "MEASURING YIELD" : "BREWING PAUSED"
             color: pausedView.hasLiveYield ? "#34d399" : "#fbbf24"
             font.family: Theme.fontRegular
             font.pixelSize: 23
@@ -598,7 +600,7 @@ Item {
             y: 232
             text: pausedView.hasLiveYield
                 ? ("YIELD · " + Math.round(Number(v2.session ? v2.session.waterPouredG : 0)) + "g POURED")
-                : "WATER POURED"
+                : ((v2.session && Number(v2.session.brewerWeightG) > 0) ? "LEAVE SERVER FOR YIELD" : "WATER POURED")
             color: "#cbd5e1"
             font.family: Theme.fontMono
             font.pixelSize: 18
@@ -608,19 +610,21 @@ Item {
         Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 278
-            width: 300
+            width: 316
             height: 46
             radius: 23
-            color: "#34d399"
+            color: pausedView.hasLiveYield ? "#14382c" : "#34d399"
+            border.color: pausedView.hasLiveYield ? "#34d399" : "transparent"
+            border.width: pausedView.hasLiveYield ? 2 : 0
 
             Text {
                 anchors.centerIn: parent
-                text: "PRESS DIAL TO FINISH"
-                color: "#06140f"
+                text: pausedView.hasLiveYield ? "SAVING AUTOMATICALLY…" : "PRESS DIAL TO FINISH"
+                color: pausedView.hasLiveYield ? "#34d399" : "#06140f"
                 font.family: Theme.fontRegular
                 font.pixelSize: 19
                 font.weight: Font.Bold
-                font.letterSpacing: 0.8
+                font.letterSpacing: 0.6
             }
         }
 
