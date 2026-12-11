@@ -14,13 +14,45 @@ const DOSE_MAX_G = 60
 const TEMP_MIN_C = 70
 const TEMP_MAX_C = 100
 
+// Fixed semantic colors: water (ratio & target water) is always Blue; live weight is always Orange.
+const WATER_BLUE = "#38bdf8"
+const WEIGHT_ORANGE = "#fb923c"
+const DEFAULT_HIGHLIGHT_ID = "blue"
+
+// User-selectable OLED highlight palette (default: Water Blue so it feels like pouring water).
+const HIGHLIGHT_COLORS = [
+    { id: "blue",    label: "Water Blue", color: "#38bdf8", tint: "#0c2d42", onColor: "#04131c" },
+    { id: "emerald", label: "Emerald",    color: "#34d399", tint: "#113328", onColor: "#06140f" },
+    { id: "violet",  label: "Violet",     color: "#a78bfa", tint: "#241a42", onColor: "#0f0921" },
+    { id: "magenta", label: "Magenta",    color: "#f472b6", tint: "#3d142b", onColor: "#1c0713" },
+    { id: "coral",   label: "Coral",      color: "#fb7185", tint: "#3d141d", onColor: "#1f070c" },
+    { id: "gold",    label: "Gold",       color: "#facc15", tint: "#362c07", onColor: "#171202" },
+    { id: "white",   label: "Pure White", color: "#f8fafc", tint: "#1e293b", onColor: "#090b0c" }
+]
+
 const SETUP_MENU_ITEMS = [
     { key: "brewer", label: "BREWER" },
     { key: "temperature", label: "WATER TEMP" },
     { key: "server", label: "SERVER" },
+    { key: "highlight", label: "HIGHLIGHT" },
     { key: "done", label: "DONE" },
     { key: "exit", label: "EXIT TO HOME" }
 ]
+
+function highlightById(id) {
+    const target = typeof id === "string" ? id.toLowerCase() : DEFAULT_HIGHLIGHT_ID
+    for (let i = 0; i < HIGHLIGHT_COLORS.length; i++) {
+        if (HIGHLIGHT_COLORS[i].id === target) return HIGHLIGHT_COLORS[i]
+    }
+    return HIGHLIGHT_COLORS[0]
+}
+
+function cycleHighlightIndex(currentId, direction) {
+    const idx = HIGHLIGHT_COLORS.findIndex(c => c.id === currentId)
+    const start = idx >= 0 ? idx : 0
+    const step = direction === "left" ? -1 : 1
+    return (start + step + HIGHLIGHT_COLORS.length) % HIGHLIGHT_COLORS.length
+}
 
 function clamp(value, lo, hi) {
     if (!Number.isFinite(value)) return lo

@@ -3,9 +3,13 @@ pragma Singleton
 // drives `/api/v2/pour-over/*` so the Dial and Phone/Tablet Companion App share one source of truth.
 // Falls back cleanly (backendSupported = false) if paired with an older backend returning 404/501.
 import QtQuick
+import Dial.Native
 
 QtObject {
     id: store
+
+    readonly property string highlightColorStorageKey: "pourOver.highlightColor"
+    property string highlightColorId: "blue"
 
     property var state: null
     property var equipment: ({ brewers: [], vessels: [], defaultBrewerId: null })
@@ -17,6 +21,19 @@ QtObject {
     readonly property string stage: state && state.stage ? String(state.stage) : "idle"
 
     signal sessionUpdated(var liveState)
+
+    Component.onCompleted: {
+        const saved = Native.storageGet(highlightColorStorageKey, "blue")
+        if (typeof saved === "string" && saved.length > 0) {
+            highlightColorId = saved
+        }
+    }
+
+    function setHighlightColor(colorId) {
+        const next = (typeof colorId === "string" && colorId.length > 0) ? colorId : "blue"
+        highlightColorId = next
+        Native.storageSet(highlightColorStorageKey, next)
+    }
 
     function _isUnsupportedError(err) {
         return !!(err && (err.status === 404 || err.status === 501))

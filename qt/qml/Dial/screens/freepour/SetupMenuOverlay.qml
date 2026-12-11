@@ -12,17 +12,24 @@ Rectangle {
 
     property var session: null
     property var equipment: ({ brewers: [], vessels: [] })
+    property string highlightColorId: Geo.DEFAULT_HIGHLIGHT_ID
     property int menuIndex: 0
-    property string editingKey: ""        // "" | "brewer" | "weigh_brewer_base" | "weigh_brewer_dry" | "server" | "temperature"
+    property string editingKey: ""        // "" | "brewer" | "weigh_brewer_base" | "weigh_brewer_dry" | "server" | "temperature" | "highlight"
     property int draftTempC: 93
     property int draftBrewerIdx: 0
     property int draftVesselIdx: 0
+    property int draftHighlightIdx: 0
     property real weighBaseG: 0
     property var pendingBrewer: null
+
+    readonly property var savedHighlight: Geo.highlightById(highlightColorId)
+    readonly property var draftHighlight: Geo.HIGHLIGHT_COLORS[Math.max(0, Math.min(Geo.HIGHLIGHT_COLORS.length - 1, draftHighlightIdx))] || savedHighlight
+    readonly property var activeHighlight: editingKey === "highlight" ? draftHighlight : savedHighlight
 
     signal closeRequested()
     signal abortRequested()
     signal applyUpdate(var payload)
+    signal selectHighlightColor(string colorId)
 
     function handleContext() {
         if (editingKey === "weigh_brewer_base" || editingKey === "weigh_brewer_dry") {
@@ -75,6 +82,8 @@ Rectangle {
         } else {
             draftVesselIdx = 0
         }
+        const hi = Geo.HIGHLIGHT_COLORS.findIndex(c => c.id === highlightColorId)
+        draftHighlightIdx = hi >= 0 ? hi : 0
     }
 
     function handleTurn(direction) {
@@ -97,6 +106,11 @@ Rectangle {
             draftVesselIdx = Geo.cycleEquipmentIndex(vessels, cur, direction)
             return
         }
+        if (editingKey === "highlight") {
+            const cur = Geo.HIGHLIGHT_COLORS[draftHighlightIdx] ? Geo.HIGHLIGHT_COLORS[draftHighlightIdx].id : Geo.DEFAULT_HIGHLIGHT_ID
+            draftHighlightIdx = Geo.cycleHighlightIndex(cur, direction)
+            return
+        }
     }
 
     function handleClick() {
@@ -110,7 +124,19 @@ Rectangle {
                 abortRequested()
                 return
             }
+            if (item.key === "highlight") {
+                const hi = Geo.HIGHLIGHT_COLORS.findIndex(c => c.id === highlightColorId)
+                draftHighlightIdx = hi >= 0 ? hi : 0
+            }
             editingKey = item.key
+            return
+        }
+        if (editingKey === "highlight") {
+            const chosen = Geo.HIGHLIGHT_COLORS[draftHighlightIdx]
+            if (chosen) {
+                selectHighlightColor(chosen.id)
+            }
+            editingKey = ""
             return
         }
         if (editingKey === "temperature") {
@@ -192,20 +218,23 @@ Rectangle {
         if (key === "temperature") {
             return Math.round(Number(session ? session.temperatureC : draftTempC)) + "°C"
         }
+        if (key === "highlight") {
+            return savedHighlight.label
+        }
         if (key === "exit") {
             return "Cancel"
         }
         return "Back to setup"
     }
 
-    // ---- Main 5-card list view (fits cleanly inside 480x480 OLED circle)
+    // ---- Main 6-card list view (fits cleanly inside 480x480 OLED circle: y=72..390, width=326)
     Item {
         anchors.fill: parent
         visible: overlay.editingKey === ""
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 38
+            y: 34
             text: "BREW SETUP"
             color: "#94a3b8"
             font.family: Theme.fontRegular
@@ -216,55 +245,189 @@ Rectangle {
 
         Column {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 78
-            width: 332
-            spacing: 8
+            y: 72
+            width: 326
+            spacing: 6
 
             Repeater {
                 model: Geo.SETUP_MENU_ITEMS
                 Rectangle {
+                    id: rowCard
                     required property int index
                     required property var modelData
                     readonly property bool selected: index === overlay.menuIndex
-                    width: 332
-                    height: 54
-                    radius: 14
-                    color: selected ? "#14382c" : "#15191d"
-                    border.color: selected ? "#34d399" : "#283038"
-                    border.width: selected ? 2 : 1
+                    readonly property bool isHighlightRow: modelData.key === "highlight"
+                    width: 326
+                    height: 48
+                    radius: 13
+                    color: rowCard.selected ? overlay.activeHighlight.tint : "#15191d"
+                    border.color: rowCard.selected ? overlay.activeHighlight.color : "#283038"
+                    border.width: rowCard.selected ? 2 : 1
 
                     Text {
                         anchors.left: parent.left
-                        anchors.leftMargin: 16
+                        anchors.leftMargin: 14
                         anchors.verticalCenter: parent.verticalCenter
-                        text: modelData.label
-                        color: selected ? "#ffffff" : "#cbd5e1"
+                        text: rowCard.modelData.label
+                        color: rowCard.selected ? "#ffffff" : "#cbd5e1"
                         font.family: Theme.fontRegular
                         font.pixelSize: 18
                         font.weight: Font.DemiBold
                     }
 
-                    Text {
+                    Row {
                         anchors.right: parent.right
-                        anchors.rightMargin: 16
+                        anchors.rightMargin: 14
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 156
-                        horizontalAlignment: Text.AlignRight
-                        elide: Text.ElideRight
-                        text: overlay.subtitleFor(modelData.key)
-                        color: selected ? "#34d399" : "#94a3b8"
-                        font.family: Theme.fontMono
-                        font.pixelSize: 18
+                        spacing: 8
+
+                        Rectangle {
+                            visible: rowCard.isHighlightRow
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 14
+                            height: 14
+                            radius: 7
+                            color: overlay.savedHighlight.color
+                            border.color: "#ffffff"
+                            border.width: 1
+                        }
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: rowCard.isHighlightRow ? 132 : 154
+                            horizontalAlignment: Text.AlignRight
+                            elide: Text.ElideRight
+                            text: overlay.subtitleFor(rowCard.modelData.key)
+                            color: rowCard.selected ? overlay.activeHighlight.color : "#94a3b8"
+                            font.family: Theme.fontMono
+                            font.pixelSize: 18
+                        }
                     }
                 }
             }
         }
     }
 
+    // ---- Fun live Highlight Color picker (`editingKey === "highlight"`)
+    Item {
+        anchors.fill: parent
+        visible: overlay.editingKey === "highlight"
+
+        // Live glowing 300-degree ring preview in the hovered highlight color!
+        PourOverRing {
+            progressFraction: 0.78
+            notches: [
+                { angleDeg: Geo.angleForFraction(0.24), active: false, passed: true },
+                { angleDeg: Geo.angleForFraction(0.62), active: false, passed: true },
+                { angleDeg: Geo.angleForFraction(1.0), active: true, passed: false }
+            ]
+            progressColor: overlay.draftHighlight.color
+            passedNotchColor: overlay.draftHighlight.color
+            activeNotchColor: overlay.draftHighlight.id === "gold" ? "#ffffff" : "#f59e0b"
+        }
+
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 66
+            text: "HIGHLIGHT COLOR"
+            color: "#94a3b8"
+            font.family: Theme.fontRegular
+            font.pixelSize: 20
+            font.weight: Font.DemiBold
+            font.letterSpacing: 2
+        }
+
+        // Big glowing color swatch + color name
+        Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 112
+            width: 52
+            height: 52
+            radius: 26
+            color: overlay.draftHighlight.color
+            border.color: "#ffffff"
+            border.width: 2
+        }
+
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 178
+            width: 340
+            horizontalAlignment: Text.AlignHCenter
+            text: overlay.draftHighlight.label
+            color: overlay.draftHighlight.color
+            font.family: Theme.fontRegular
+            font.pixelSize: 34
+            font.weight: Font.DemiBold
+        }
+
+        // 7-dot palette selector strip
+        Row {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 234
+            spacing: 14
+
+            Repeater {
+                model: Geo.HIGHLIGHT_COLORS
+                Rectangle {
+                    required property int index
+                    required property var modelData
+                    readonly property bool isCurrent: index === overlay.draftHighlightIdx
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: isCurrent ? 26 : 18
+                    height: isCurrent ? 26 : 18
+                    radius: width / 2
+                    color: modelData.color
+                    border.color: isCurrent ? "#ffffff" : "transparent"
+                    border.width: isCurrent ? 3 : 0
+                }
+            }
+        }
+
+        // Fixed semantic pair preview (Weight Orange + Water Blue)
+        Row {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 284
+            spacing: 10
+
+            Text {
+                text: "15g"
+                color: Geo.WEIGHT_ORANGE
+                font.family: Theme.fontMono
+                font.pixelSize: 20
+                font.weight: Font.DemiBold
+            }
+            Text {
+                text: "·"
+                color: "#64748b"
+                font.family: Theme.fontMono
+                font.pixelSize: 20
+            }
+            Text {
+                text: "1:16 → 250g"
+                color: Geo.WATER_BLUE
+                font.family: Theme.fontMono
+                font.pixelSize: 20
+                font.weight: Font.DemiBold
+            }
+        }
+
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 340
+            text: "PRESS DIAL TO SAVE"
+            color: "#e7e3da"
+            font.family: Theme.fontRegular
+            font.pixelSize: 18
+            font.weight: Font.DemiBold
+            font.letterSpacing: 0.8
+        }
+    }
+
     // ---- Sub-editor view (Brewer / Server / Temperature)
     Item {
         anchors.fill: parent
-        visible: overlay.editingKey !== ""
+        visible: overlay.editingKey !== "" && overlay.editingKey !== "highlight"
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
@@ -291,7 +454,7 @@ Rectangle {
             text: overlay.editingKey === "weigh_brewer_base"
                 ? "REMOVE BREWER (SERVER OK)"
                 : "PLACE EMPTY DRY BREWER"
-            color: "#34d399"
+            color: overlay.activeHighlight.color
             font.family: Theme.fontRegular
             font.pixelSize: 19
             font.weight: Font.DemiBold
@@ -323,8 +486,9 @@ Rectangle {
             color: {
                 if (overlay.editingKey === "weigh_brewer_dry") {
                     const delta = Math.max(0, Number(overlay.session ? overlay.session.weightG : 0) - overlay.weighBaseG)
-                    return delta >= 10 ? "#34d399" : "#ffffff"
+                    return delta >= 10 ? Geo.WEIGHT_ORANGE : "#ffffff"
                 }
+                if (overlay.editingKey === "weigh_brewer_base") return Geo.WEIGHT_ORANGE
                 return "#ffffff"
             }
             font.family: overlay.editingKey === "temperature" || overlay.editingKey === "weigh_brewer_base" || overlay.editingKey === "weigh_brewer_dry" ? Theme.fontMono : Theme.fontRegular
@@ -351,7 +515,7 @@ Rectangle {
                 }
                 return "TURN DIAL TO ADJUST"
             }
-            color: "#34d399"
+            color: overlay.activeHighlight.color
             font.family: Theme.fontMono
             font.pixelSize: 20
         }
@@ -367,9 +531,9 @@ Rectangle {
             color: {
                 if (overlay.editingKey === "weigh_brewer_dry") {
                     const delta = Math.max(0, Number(overlay.session ? overlay.session.weightG : 0) - overlay.weighBaseG)
-                    return delta >= 10 ? "#34d399" : "#243038"
+                    return delta >= 10 ? overlay.activeHighlight.color : "#243038"
                 }
-                return "#34d399"
+                return overlay.activeHighlight.color
             }
 
             Text {
@@ -384,9 +548,9 @@ Rectangle {
                 color: {
                     if (overlay.editingKey === "weigh_brewer_dry") {
                         const delta = Math.max(0, Number(overlay.session ? overlay.session.weightG : 0) - overlay.weighBaseG)
-                        return delta >= 10 ? "#06140f" : "#cbd5e1"
+                        return delta >= 10 ? overlay.activeHighlight.onColor : "#cbd5e1"
                     }
-                    return "#06140f"
+                    return overlay.activeHighlight.onColor
                 }
                 font.family: Theme.fontRegular
                 font.pixelSize: 19

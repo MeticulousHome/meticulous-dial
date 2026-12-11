@@ -21,6 +21,7 @@ Item {
     property real confirmRingProgress: 0
 
     readonly property var session: PourOverSession.state
+    readonly property var highlight: Geo.highlightById(PourOverSession.highlightColorId)
     readonly property string stage: session && session.stage ? String(session.stage) : "waiting_for_rig"
     readonly property bool isGuided: !!(session && session.mode === "profile" && Number(session.targetWaterG) > 0)
     readonly property var ringState: Geo.computeRingState(session)
@@ -211,6 +212,9 @@ Item {
             ? (v2.confirmingPreloadedDose ? v2.confirmRingProgress : v2.prepAutoArmProgress)
             : v2.ringState.progressFraction
         notches: v2.ringState.notches
+        progressColor: v2.highlight.color
+        passedNotchColor: v2.highlight.color
+        activeNotchColor: v2.highlight.id === "gold" ? "#ffffff" : "#f59e0b"
     }
 
     // 5-second bounded 1Hz pre-pour amber visual pulse (only when settled & next pour <= 5s away)
@@ -274,14 +278,14 @@ Item {
             }
             color: v2.prepSuspiciousHardware ? "#fbbf24"
                  : (v2.prepRigSettled && !unifiedSetupView.showCoffeeCount) ? "#94a3b8"
-                 : "#ffffff"
+                 : Geo.WEIGHT_ORANGE
             font.family: Theme.fontMono
             font.pixelSize: 88
             font.weight: Font.Light
             font.letterSpacing: -3
         }
 
-        // Scaled ratio / target line (hidden only on anomaly so amber warning stands alone)
+        // Scaled ratio / target line (always Water Blue; hidden on anomaly so amber warning stands alone)
         Text {
             visible: !v2.prepSuspiciousHardware
             anchors.horizontalCenter: parent.horizontalCenter
@@ -289,7 +293,7 @@ Item {
             text: (v2.prepRigSettled && !unifiedSetupView.showCoffeeCount)
                 ? ("Target " + v2.doseShortText + " → " + v2.targetWaterG + "g")
                 : (v2.ratioText + " → " + v2.targetWaterG + "g")
-            color: "#34d399"
+            color: Geo.WATER_BLUE
             font.family: Theme.fontMono
             font.pixelSize: 22
             font.weight: Font.Medium
@@ -306,7 +310,7 @@ Item {
                 return "Place Brewer + Server"
             }
             color: v2.prepSuspiciousHardware ? "#fbbf24"
-                 : (v2.confirmingPreloadedDose || v2.prepAutoArmProgress > 0.05) ? "#34d399"
+                 : (v2.confirmingPreloadedDose || v2.prepAutoArmProgress > 0.05) ? v2.highlight.color
                  : v2.prepRigSettled ? "#ffffff"
                  : "#cbd5e1"
             font.family: Theme.fontRegular
@@ -374,7 +378,7 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 62
             text: "START BREW"
-            color: "#34d399"
+            color: v2.highlight.color
             font.family: Theme.fontRegular
             font.pixelSize: 22
             font.weight: Font.Bold
@@ -387,23 +391,36 @@ Item {
             text: v2.isGuided && v2.session && v2.session.activeTarget
                 ? ("Pour 1 · " + Math.round(Number(v2.session.activeTarget.stopWeightG)) + "g")
                 : (v2.doseShortText + " · " + v2.ratioText)
-            color: "#94a3b8"
+            color: Geo.WATER_BLUE
             font.family: Theme.fontMono
             font.pixelSize: 20
             font.weight: Font.Medium
         }
 
-        Text {
+        Row {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 158
-            text: v2.isGuided && v2.session && v2.session.activeTarget
-                ? ("0 / " + Math.round(Number(v2.session.activeTarget.stopWeightG)) + "g")
-                : "0.0g"
-            color: "#ffffff"
-            font.family: Theme.fontMono
-            font.pixelSize: 72
-            font.weight: Font.Light
-            font.letterSpacing: -2
+            spacing: 8
+
+            Text {
+                id: readyHeroNum
+                text: (v2.isGuided && v2.session && v2.session.activeTarget) ? "0" : "0.0g"
+                color: Geo.WEIGHT_ORANGE
+                font.family: Theme.fontMono
+                font.pixelSize: 72
+                font.weight: Font.Light
+                font.letterSpacing: -2
+            }
+
+            Text {
+                visible: !!(v2.isGuided && v2.session && v2.session.activeTarget)
+                anchors.baseline: readyHeroNum.baseline
+                text: "/ " + Math.round(Number(v2.session && v2.session.activeTarget ? v2.session.activeTarget.stopWeightG : 0)) + "g"
+                color: Geo.WATER_BLUE
+                font.family: Theme.fontMono
+                font.pixelSize: 34
+                font.weight: Font.Normal
+            }
         }
 
         Text {
@@ -438,8 +455,7 @@ Item {
             y: 62
             text: Geo.stageHeadline(v2.session)
             color: v2.approachState === "stop" || v2.approachState === "ease_off" || v2.prePourFlashing ? "#fbbf24"
-                 : v2.stage === "pouring" || v2.stage === "drawdown" ? "#34d399"
-                 : "#60a5fa"
+                 : v2.highlight.color
             font.family: Theme.fontRegular
             font.pixelSize: 22
             font.weight: Font.Bold
@@ -457,7 +473,7 @@ Item {
             font.weight: Font.Normal
         }
 
-        // Oversized Hero Weight ALWAYS counting UP (`108 / 120g`)
+        // Oversized Hero Weight ALWAYS counting UP (`108 / 120g`) — Weight Orange / Water Blue
         Row {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 162
@@ -466,7 +482,7 @@ Item {
             Text {
                 id: heroWeightNum
                 text: Math.round(v2.liveWeightG) + (v2.isGuided && v2.session && v2.session.activeTarget ? "" : "g")
-                color: "#ffffff"
+                color: Geo.WEIGHT_ORANGE
                 font.family: Theme.fontMono
                 font.pixelSize: (v2.isGuided && v2.session && v2.session.activeTarget) ? 74 : 92
                 font.weight: Font.Light
@@ -477,7 +493,7 @@ Item {
                 visible: !!(v2.isGuided && v2.session && v2.session.activeTarget)
                 anchors.baseline: heroWeightNum.baseline
                 text: "/ " + Math.round(Number(v2.session && v2.session.activeTarget ? v2.session.activeTarget.stopWeightG : 0)) + "g"
-                color: "#94a3b8"
+                color: Geo.WATER_BLUE
                 font.family: Theme.fontMono
                 font.pixelSize: 34
                 font.weight: Font.Normal
@@ -491,9 +507,11 @@ Item {
             y: 282
             flowGps: v2.liveFlowGps
             activeTarget: v2.session ? v2.session.activeTarget : null
+            highlightColor: v2.highlight.color
+            highlightTint: v2.highlight.tint
         }
 
-        // Between-pour / Drawdown cue
+        // Between-pour / Drawdown cue (ratio & target water always Water Blue)
         Column {
             visible: v2.stage === "waiting" || v2.stage === "drawdown"
             anchors.horizontalCenter: parent.horizontalCenter
@@ -506,7 +524,7 @@ Item {
                     : (v2.session && v2.session.activeTarget
                         ? ("NEXT TARGET " + Math.round(Number(v2.session.activeTarget.stopWeightG)) + "g")
                         : ("TARGET " + v2.targetWaterG + "g REACHED"))
-                color: "#e7e3da"
+                color: Geo.WATER_BLUE
                 font.family: Theme.fontMono
                 font.pixelSize: 22
                 font.weight: Font.DemiBold
@@ -537,7 +555,7 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 66
             text: pausedView.hasLiveYield ? "MEASURING YIELD" : "BREWING PAUSED"
-            color: pausedView.hasLiveYield ? "#34d399" : "#fbbf24"
+            color: pausedView.hasLiveYield ? v2.highlight.color : "#fbbf24"
             font.family: Theme.fontRegular
             font.pixelSize: 23
             font.weight: Font.Bold
@@ -559,7 +577,7 @@ Item {
             text: pausedView.hasLiveYield
                 ? (Math.round(Number(v2.session.beverageG)) + "g")
                 : (Math.round(Number(v2.session ? v2.session.waterPouredG : 0)) + "g")
-            color: pausedView.hasLiveYield ? "#34d399" : "#ffffff"
+            color: Geo.WEIGHT_ORANGE
             font.family: Theme.fontMono
             font.pixelSize: 72
             font.weight: Font.Light
@@ -585,14 +603,14 @@ Item {
             width: 316
             height: 46
             radius: 23
-            color: pausedView.hasLiveYield ? "#14382c" : "#34d399"
-            border.color: pausedView.hasLiveYield ? "#34d399" : "transparent"
+            color: pausedView.hasLiveYield ? v2.highlight.tint : v2.highlight.color
+            border.color: pausedView.hasLiveYield ? v2.highlight.color : "transparent"
             border.width: pausedView.hasLiveYield ? 2 : 0
 
             Text {
                 anchors.centerIn: parent
                 text: pausedView.hasLiveYield ? "SAVING AUTOMATICALLY…" : "PRESS DIAL TO FINISH"
-                color: pausedView.hasLiveYield ? "#34d399" : "#06140f"
+                color: pausedView.hasLiveYield ? v2.highlight.color : v2.highlight.onColor
                 font.family: Theme.fontRegular
                 font.pixelSize: 19
                 font.weight: Font.Bold
@@ -631,7 +649,7 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 100
             text: "BREW SAVED"
-            color: "#34d399"
+            color: v2.highlight.color
             font.family: Theme.fontRegular
             font.pixelSize: 22
             font.weight: Font.Bold
@@ -642,7 +660,7 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 152
             text: Math.round(Number(v2.session ? v2.session.waterPouredG : 0)) + "g"
-            color: "#ffffff"
+            color: Geo.WEIGHT_ORANGE
             font.family: Theme.fontMono
             font.pixelSize: 84
             font.weight: Font.Light
@@ -665,8 +683,10 @@ Item {
         visible: v2.setupMenuOpen
         session: v2.session
         equipment: PourOverSession.equipment
+        highlightColorId: PourOverSession.highlightColorId
         onCloseRequested: v2.setupMenuOpen = false
         onAbortRequested: v2.handleAbort()
         onApplyUpdate: payload => PourOverSession.update(payload)
+        onSelectHighlightColor: colorId => PourOverSession.setHighlightColor(colorId)
     }
 }
