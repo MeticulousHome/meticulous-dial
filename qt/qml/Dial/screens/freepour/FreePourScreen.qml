@@ -135,16 +135,13 @@ Item {
         Log.logFreePour("screen_entered", { runId: runId, stage: "temperature", mode: profile ? "profile" : "free_pour",
                                             profile_id: profile ? profile.id : null })
         if (testScale === null && PourOverSession.backendSupported) {
-            const curState = PourOverSession.state
             const curStage = PourOverSession.stage
             const isInFlight = PourOverSession.active && curStage !== "result" && curStage !== "idle"
             const isActivelyBrewing = curStage === "pouring" || curStage === "waiting" || curStage === "drawdown" || curStage === "paused"
-            const matchesSelection = curState && (
-                profile
-                    ? (curState.mode === "profile" && curState.profileId === profile.id)
-                    : (curState.mode === "free_pour")
-            )
-            if (isInFlight && (isActivelyBrewing || matchesSelection)) {
+            // Only resume an existing session if water is already actively being poured.
+            // Any unstarted pre-brew session (`waiting_for_rig` / `weigh_coffee` / `ready`) restarts cleanly
+            // at the starting position so exiting to Home and re-entering never lands in stale `ready`.
+            if (isInFlight && isActivelyBrewing) {
                 PourOverSession.refreshEquipment()
                 v2Mode = true
             } else {

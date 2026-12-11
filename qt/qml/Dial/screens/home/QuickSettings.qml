@@ -169,6 +169,9 @@ Item {
             break
         case "abort_free_pour":
             console.log("[free-pour] aborted", JSON.stringify({ source: "context_menu" }))
+            if (PourOverSession.backendSupported && PourOverSession.active) {
+                PourOverSession.abort()
+            }
             Nav.setScreen("profileHome")
             close()
             break
@@ -180,6 +183,9 @@ Item {
         onDoubleClick: {
             if (Nav.screen !== "freePour" && Nav.screen !== "guidedPourOver") return
             console.log("[free-pour] aborted", JSON.stringify({ source: "double_press_context_menu" }))
+            if (PourOverSession.backendSupported && PourOverSession.active) {
+                PourOverSession.abort()
+            }
             Nav.setScreen("profileHome")
             quick.close()
         }

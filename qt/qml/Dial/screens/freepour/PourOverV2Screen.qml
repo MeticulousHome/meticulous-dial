@@ -352,7 +352,7 @@ Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: v2.prepSuspiciousHardware
                         ? "BREWER? PRESS TARE"
-                        : (v2.prepAutoArmProgress > 0.05 ? "READY TO POUR…" : "COFFEE DOSE")
+                        : (v2.prepAutoArmProgress > 0.05 ? "STARTING BREW…" : "COFFEE DOSE")
                     color: v2.prepSuspiciousHardware ? "#fbbf24"
                          : unifiedSetupView.doseInRange ? "#34d399"
                          : "#94a3b8"
@@ -417,7 +417,7 @@ Item {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 66
-            text: "POUR WATER"
+            text: "START BREW"
             color: "#34d399"
             font.family: Theme.fontRegular
             font.pixelSize: 24
@@ -720,6 +720,7 @@ Item {
         session: v2.session
         equipment: PourOverSession.equipment
         onCloseRequested: v2.setupMenuOpen = false
+        onAbortRequested: v2.handleAbort()
         onApplyUpdate: payload => PourOverSession.update(payload)
     }
 }
