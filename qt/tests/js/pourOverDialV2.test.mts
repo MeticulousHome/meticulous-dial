@@ -20,14 +20,20 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import {
+  DEFAULT_HIGHLIGHT_ID,
+  HIGHLIGHT_COLORS,
   MIN_FONT_PX,
   RING_START_ANGLE_DEG,
   RING_SWEEP_DEG,
   SETUP_MENU_ITEMS,
+  WATER_BLUE,
+  WEIGHT_ORANGE,
   computeFlowBarState,
   computeRingState,
   cycleEquipmentIndex,
+  cycleHighlightIndex,
   formatBrewClock,
+  highlightById,
   isPrePourFlashing,
   pourApproachState,
   shouldFallbackToLegacy,
@@ -115,10 +121,21 @@ test("rotary dose, water temp, equipment cycling, and rollback fallback stay wit
   assert.equal(shouldFallbackToLegacy({ status: 500 }), false);
   assert.equal(shouldFallbackToLegacy(null), false);
 
-  assert.equal(SETUP_MENU_ITEMS.length, 5);
+  assert.equal(SETUP_MENU_ITEMS.length, 6);
   assert.equal(SETUP_MENU_ITEMS[0].label, "BREWER");
-  assert.equal(SETUP_MENU_ITEMS[3].label, "DONE");
-  assert.equal(SETUP_MENU_ITEMS[4].label, "EXIT TO HOME");
+  assert.equal(SETUP_MENU_ITEMS[3].label, "HIGHLIGHT");
+  assert.equal(SETUP_MENU_ITEMS[4].label, "DONE");
+  assert.equal(SETUP_MENU_ITEMS[5].label, "EXIT TO HOME");
+
+  // Fixed semantic colors + default Water Blue highlight palette
+  assert.equal(WATER_BLUE, "#38bdf8");
+  assert.equal(WEIGHT_ORANGE, "#fb923c");
+  assert.equal(DEFAULT_HIGHLIGHT_ID, "blue");
+  assert.equal(HIGHLIGHT_COLORS[0].id, "blue");
+  assert.equal(highlightById("blue").color, "#38bdf8");
+  assert.equal(highlightById("unknown").id, "blue");
+  assert.equal(cycleHighlightIndex("blue", "left"), HIGHLIGHT_COLORS.length - 1);
+  assert.equal(cycleHighlightIndex(HIGHLIGHT_COLORS[HIGHLIGHT_COLORS.length - 1].id, "right"), 0);
   assert.equal(formatBrewClock(75000), "1:15");
   assert.equal(
     stageHeadline({ mode: "profile", stage: "pouring", activePourNumber: 2, pourTargets: [{}, {}, {}] }),

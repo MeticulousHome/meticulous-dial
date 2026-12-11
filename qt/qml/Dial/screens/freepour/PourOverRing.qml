@@ -12,9 +12,9 @@ Item {
     property real progressFraction: 0
     property var notches: []
     property color trackColor: "#24282b"
-    property color progressColor: "#34d399"
+    property color progressColor: Geo.WATER_BLUE
     property color activeNotchColor: "#f59e0b"
-    property color passedNotchColor: "#34d399"
+    property color passedNotchColor: Geo.WATER_BLUE
     property color upcomingNotchColor: "#cbd5e1"
     property real ringRadius: 222
     property real trackWidth: 10

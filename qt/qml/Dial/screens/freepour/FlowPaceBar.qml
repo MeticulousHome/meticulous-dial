@@ -12,12 +12,14 @@ Item {
 
     property real flowGps: 0
     property var activeTarget: null
+    property color highlightColor: Geo.WATER_BLUE
+    property color highlightTint: "#0c2d42"
 
     readonly property var bar: Geo.computeFlowBarState(flowGps, activeTarget)
-    readonly property color paceColor: bar.paceState === "in_zone" ? "#34d399"
+    readonly property color paceColor: bar.paceState === "in_zone" ? highlightColor
                                      : bar.paceState === "slow" ? "#fbbf24"
-                                     : bar.paceState === "fast" ? "#f97316"
-                                     : "#e7e3da"
+                                     : bar.paceState === "fast" ? "#f43f5e"
+                                     : highlightColor
 
     Row {
         id: readoutRow
@@ -64,12 +66,12 @@ Item {
             width: Math.max(14, Math.round(track.width * (pace.bar.targetMaxFraction - pace.bar.targetMinFraction)))
             height: track.height - 2
             radius: 6
-            color: "#14532d"
-            border.color: "#34d399"
+            color: pace.highlightTint
+            border.color: pace.highlightColor
             border.width: 1
         }
 
-        // Neutral live fill in Free Pour mode
+        // Live fill in Free Pour mode using user highlight color
         Rectangle {
             visible: !pace.bar.hasTarget
             x: 1
@@ -77,7 +79,7 @@ Item {
             width: Math.max(0, Math.round((track.width - 2) * pace.bar.valueFraction))
             height: track.height - 2
             radius: 6
-            color: "#64748b"
+            color: pace.highlightColor
         }
 
         // Crisp live needle / indicator dot
