@@ -22,17 +22,37 @@ QtObject {
         return !!(err && (err.status === 404 || err.status === 501))
     }
 
+    property real _lastIdleWeightG: -999
+    property string _lastIdleStage: ""
+
     function applyLiveState(data) {
         if (!data || typeof data !== "object") return
         const wasLive = !!(state && state.active && state.stage !== "result" && state.stage !== "idle")
         state = data
         lastError = ""
         sessionUpdated(data)
-        const isLive = !!(data.active && data.stage !== "result" && data.stage !== "idle")
+        const stageName = data.stage ? String(data.stage) : "idle"
+        const isLive = !!(data.active && stageName !== "result" && stageName !== "idle")
         if (isLive) {
-            Idle.resetTimer()
+            const isActivelyBrewing = stageName === "pouring"
+                || stageName === "waiting"
+                || stageName === "drawdown"
+                || stageName === "paused"
+            const w = Number(data.weightG || 0)
+            const weightMoved = Math.abs(w - _lastIdleWeightG) >= 1.5
+            const stageChanged = stageName !== _lastIdleStage
+            if (isActivelyBrewing || weightMoved || stageChanged) {
+                _lastIdleWeightG = w
+                _lastIdleStage = stageName
+                Idle.resetTimer()
+            }
             if (!wasLive && Nav.screen === "profileHome") {
                 Nav.setScreen("freePour")
+            }
+        } else {
+            _lastIdleStage = stageName
+            if (wasLive && stageName === "idle" && (Nav.screen === "freePour" || Nav.screen === "guidedPourOver")) {
+                Nav.setScreen("profileHome")
             }
         }
     }
