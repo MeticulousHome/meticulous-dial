@@ -15,11 +15,11 @@ const TEMP_MIN_C = 70
 const TEMP_MAX_C = 100
 
 const SETUP_MENU_ITEMS = [
-    { key: "add_coffee", label: "ADD COFFEE" },
     { key: "brewer", label: "BREWER" },
     { key: "temperature", label: "WATER TEMP" },
     { key: "server", label: "SERVER" },
-    { key: "done", label: "START BREW" }
+    { key: "done", label: "DONE" },
+    { key: "exit", label: "EXIT TO HOME" }
 ]
 
 function clamp(value, lo, hi) {
@@ -204,7 +204,7 @@ function stageHeadline(session) {
 
     if (stage === "waiting_for_rig") return "SET UP"
     if (stage === "weigh_coffee") return "ADD COFFEE"
-    if (stage === "ready") return "POUR WATER"
+    if (stage === "ready") return "START BREW"
     if (stage === "pouring") {
         const approach = pourApproachState(session)
         if (approach === "stop") return "STOP POURING"

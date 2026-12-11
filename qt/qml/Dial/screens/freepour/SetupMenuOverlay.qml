@@ -21,6 +21,7 @@ Rectangle {
     property var pendingBrewer: null
 
     signal closeRequested()
+    signal abortRequested()
     signal applyUpdate(var payload)
 
     function handleContext() {
@@ -102,13 +103,11 @@ Rectangle {
         if (editingKey === "") {
             const item = Geo.SETUP_MENU_ITEMS[menuIndex]
             if (!item || item.key === "done") {
-                applyUpdate({ armReady: true })
                 closeRequested()
                 return
             }
-            if (item.key === "add_coffee") {
-                applyUpdate({ prepZero: true })
-                closeRequested()
+            if (item.key === "exit") {
+                abortRequested()
                 return
             }
             editingKey = item.key
@@ -175,9 +174,6 @@ Rectangle {
     }
 
     function subtitleFor(key) {
-        if (key === "add_coffee") {
-            return "Tare & add"
-        }
         if (key === "brewer") {
             if (session && session.brewerLabel) {
                 return session.brewerLabel + " (" + Math.round(Number(session.brewerWeightG || 0)) + "g)"
@@ -196,7 +192,10 @@ Rectangle {
         if (key === "temperature") {
             return Math.round(Number(session ? session.temperatureC : draftTempC)) + "°C"
         }
-        return "Ready to pour"
+        if (key === "exit") {
+            return "Cancel"
+        }
+        return "Back to setup"
     }
 
     // ---- Main 5-card list view (fits cleanly inside 480x480 OLED circle)

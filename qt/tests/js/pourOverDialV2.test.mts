@@ -116,8 +116,9 @@ test("rotary dose, water temp, equipment cycling, and rollback fallback stay wit
   assert.equal(shouldFallbackToLegacy(null), false);
 
   assert.equal(SETUP_MENU_ITEMS.length, 5);
-  assert.equal(SETUP_MENU_ITEMS[0].label, "ADD COFFEE");
-  assert.equal(SETUP_MENU_ITEMS[SETUP_MENU_ITEMS.length - 1].label, "START BREW");
+  assert.equal(SETUP_MENU_ITEMS[0].label, "BREWER");
+  assert.equal(SETUP_MENU_ITEMS[3].label, "DONE");
+  assert.equal(SETUP_MENU_ITEMS[4].label, "EXIT TO HOME");
   assert.equal(formatBrewClock(75000), "1:15");
   assert.equal(
     stageHeadline({ mode: "profile", stage: "pouring", activePourNumber: 2, pourTargets: [{}, {}, {}] }),
@@ -165,7 +166,7 @@ test("rotary dose, water temp, equipment cycling, and rollback fallback stay wit
     "STOP POURING",
   );
   assert.equal(stageHeadline({ stage: "weigh_coffee" }), "ADD COFFEE");
-  assert.equal(stageHeadline({ stage: "ready" }), "POUR WATER");
+  assert.equal(stageHeadline({ stage: "ready" }), "START BREW");
   assert.equal(stageHeadline({ stage: "paused" }), "BREWING PAUSED");
 });
 
