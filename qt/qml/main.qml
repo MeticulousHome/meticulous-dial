@@ -56,6 +56,17 @@ Window {
                           window.scaleVisibility = Qt.binding(() => item.visibility)
         }
 
+        SyncStatusToast {
+            id: syncStatusToast
+        }
+
+        Connections {
+            target: Profiles
+            function onCommunityProfileUpdated(profileName) {
+                syncStatusToast.showUpdated(profileName)
+            }
+        }
+
         // VITE_SHOW_CIRCLE: the round display's outline, for development on a square window.
         Rectangle {
             visible: Native.showCircle
@@ -129,6 +140,12 @@ Window {
                 if (Nav.bubblePinned) return
                 Nav.setBubbleDisplay({ visible: false, component: Nav.bubbleComponent })
             } else {
+                // During Pour Over V2 Setup, PourOverV2Screen owns the Context button for Brew Setup
+                // (Brewer, Water Temp, Server, Done, Exit to Home) so the global bubble does not hijack it.
+                const isPourOverV2Setup = PourOverSession.backendSupported
+                    && (Nav.screen === "freePour" || Nav.screen === "guidedPourOver")
+                    && (PourOverSession.stage === "waiting_for_rig" || PourOverSession.stage === "weigh_coffee")
+                if (isPourOverV2Setup) return
                 Nav.setBubbleDisplay({ visible: true, component: "quick-settings" })
             }
         }

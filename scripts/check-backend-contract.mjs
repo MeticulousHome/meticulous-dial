@@ -58,12 +58,15 @@ const sources = [
 
 const isComment = (line) => /^\s*(\/\/|\/\*|\*)/.test(line);
 
-// Every line of every source that is not a comment, with its place.
+// Every line of every source that is not a comment, with its place and a small lookahead for C++ QNetworkRequest builders.
 function* codeLines() {
   for (const { path, text } of sources) {
     const lines = text.split('\n');
     for (let i = 0; i < lines.length; i++) {
-      if (!isComment(lines[i])) yield { line: lines[i], where: `${path}:${i + 1}` };
+      if (!isComment(lines[i])) {
+        const nextLines = lines.slice(i + 1, i + 5).join('\n');
+        yield { line: lines[i], nextLines, where: `${path}:${i + 1}` };
+      }
     }
   }
 }
@@ -71,13 +74,20 @@ function* codeLines() {
 // ---- HTTP ------------------------------------------------------------------
 
 // The method is the last verb before the path on its line: Api.qml's get( /
-// post( / put( / del( helpers, or a "GET" / "POST" ... argument; else GET.
-function methodBefore(text) {
+// post( / put( / del( helpers, or a "GET" / "POST" ... argument; for C++
+// QNetworkRequest builders, check the following m_nam.<verb>(request, ...); else GET.
+function methodBefore(text, nextLines = '') {
   const verbs = [...text.matchAll(/\b(get|post|put|patch|del)\s*\(|["'](GET|POST|PUT|PATCH|DELETE)["']/g)];
-  if (!verbs.length) return 'get';
-  const [, helper, literal] = verbs[verbs.length - 1];
-  const verb = (helper ?? literal).toLowerCase();
-  return verb === 'del' ? 'delete' : verb;
+  if (verbs.length) {
+    const [, helper, literal] = verbs[verbs.length - 1];
+    const verb = (helper ?? literal).toLowerCase();
+    return verb === 'del' ? 'delete' : verb;
+  }
+  const qtMatch = nextLines.match(/\bm_nam\.(get|post|put|deleteResource)\s*\(/);
+  if (qtMatch) {
+    return qtMatch[1] === 'deleteResource' ? 'delete' : qtMatch[1].toLowerCase();
+  }
+  return 'get';
 }
 
 // A literal followed by `+ something` that is not a query string ends in an
@@ -114,14 +124,15 @@ function apiMethodsCalled() {
 function dialCalls() {
   const calls = [];
   const patterns = [
-    // Api.qml: v + "/profile/list" (v is "/api/v1")
+    // Api.qml: v + "/profile/list" (v is "/api/v1") and v2 + "/pour-over/..." (v2 is "/api/v2")
     { re: /\bv\s*\+\s*"(\/[^"]*)"/g, prefix: '/api/v1' },
-    // anywhere: "/api/v1/..." (QML, JavaScript, QStringLiteral / QByteArray)
-    { re: /["'`](\/api\/v1\/[^"'`]*)["'`]/g, prefix: '' }
+    { re: /\bv2\s*\+\s*"(\/[^"]*)"/g, prefix: '/api/v2' },
+    // anywhere: "/api/v1/..." or "/api/v2/..." (QML, JavaScript, QStringLiteral / QByteArray)
+    { re: /["'`](\/api\/v[12]\/[^"'`]*)["'`]/g, prefix: '' }
   ];
   const called = apiMethodsCalled();
   let apiMethod = null;
-  for (const { line, where } of codeLines()) {
+  for (const { line, nextLines, where } of codeLines()) {
     const inApi = where.startsWith(`${API_QML}:`);
     if (inApi) apiMethod = line.match(/\bfunction\s+(\w+)\(/)?.[1] ?? apiMethod;
     if (inApi && !called.has(apiMethod)) continue;
@@ -129,7 +140,7 @@ function dialCalls() {
       for (const match of line.matchAll(re)) {
         const end = match.index + match[0].length;
         calls.push({
-          method: methodBefore(line.slice(0, match.index)),
+          method: methodBefore(line.slice(0, match.index), nextLines),
           path: withDynamicTail(prefix + match[1], line.slice(end)),
           where: inApi ? `${where} Api.${apiMethod}` : where
         });

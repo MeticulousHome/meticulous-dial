@@ -1,304 +1,281 @@
 #include "community.h"
 
-#include "community/diagnostics.h"
-#include "community/http.h"
-#include "community/model.h"
-#include "community/service.h"
-
-#include <QCoreApplication>
-#include <QDir>
-#include <QFileInfo>
-#include <QMutex>
-#include <QThread>
-#include <QWaitCondition>
-
-using namespace community;
-
-// CommunityUploadService::start: the uploader thread. Every 500 ms it runs a tick when the backoff
-// allows it, writes the diagnostics snapshot (at most every 30 s) and tells the GUI when the status
-// changed. Its HTTP client lives on this thread.
-class CommunityWorker final : public QThread
-{
-public:
-    CommunityWorker(UploadService *service, const std::atomic<bool> *stop, std::function<void()> statusChanged)
-        : m_service(service), m_stop(stop), m_statusChanged(std::move(statusChanged))
-    {
-        setObjectName(QStringLiteral("community-upload"));
-    }
-
-    void wake()
-    {
-        QMutexLocker locker(&m_waitMutex);
-        m_wait.wakeAll();
-    }
-
-protected:
-    void run() override
-    {
-        QtHttpClient http(m_stop);
-        diagnostics::Reporter reporter;
-        std::optional<UploadStatus> reported;
-        while (!m_stop->load()) {
-            if (m_service->workerIsReady()) {
-                const auto failure = m_service->workerTick(http);
-                if (m_stop->load())
-                    break;   // the shutdown aborted the request: nothing to record
-                if (failure)
-                    m_service->recordWorkerFailure(*failure);
-                else
-                    m_service->clearWorkerFailureCount();
-            }
-            const UploadStatus status = m_service->status();
-            reporter.observe(status.toJson(), m_service->diagnosticsPath());
-            if (!reported || *reported != status) {
-                reported = status;
-                m_statusChanged();
-            }
-            // Objects Qt deletes later (socket internals) go now; this thread has no event loop of its own.
-            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-            QMutexLocker locker(&m_waitMutex);
-            if (!m_stop->load())
-                m_wait.wait(&m_waitMutex, 500);
-        }
-    }
-
-private:
-    UploadService *m_service;
-    const std::atomic<bool> *m_stop;
-    std::function<void()> m_statusChanged;
-    QMutex m_waitMutex;
-    QWaitCondition m_wait;
-};
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QNetworkReply>
+#include <QNetworkRequest>
 
 namespace {
-// The live instance, stopped from the QCoreApplication destructor (before Qt tears itself down) when
-// the application ends without aboutToQuit, e.g. when main.qml fails to load.
-Community *s_running = nullptr;
+constexpr int kRequestTimeoutMs = 10000;
+constexpr int kFallbackPollIntervalMs = 5000;
+constexpr const char *kUnavailableMessage =
+    "Community sync is unavailable. The Dial can still brew normally.";
+constexpr const char *kBackendUpgradeMessage =
+    "Update the machine software to use Community sync.";
 
-QVariant nullable(const std::optional<qint64> &value)
+QVariant nullableNumber(const QVariant &value)
 {
-    return value ? QVariant::fromValue(*value) : QVariant::fromValue(nullptr);
+    if (!value.isValid() || value.isNull())
+        return QVariant::fromValue(nullptr);
+    bool ok = false;
+    const double number = value.toDouble(&ok);
+    return ok ? QVariant::fromValue(static_cast<qint64>(number)) : QVariant::fromValue(nullptr);
 }
 
-QVariant nullable(const std::optional<QString> &value)
+QVariant nullableString(const QVariant &value)
 {
-    return value ? QVariant(*value) : QVariant::fromValue(nullptr);
+    if (!value.isValid() || value.isNull())
+        return QVariant::fromValue(nullptr);
+    const QString text = value.toString();
+    return text.isEmpty() ? QVariant::fromValue(nullptr) : QVariant(text);
 }
 
-QVariantMap toVariant(const UploadStatus &status)
+QString extractErrorMessage(const QByteArray &body, const QString &fallback)
 {
-    return {
-        {QStringLiteral("state"), status.state},
-        {QStringLiteral("connected"), status.connected},
-        {QStringLiteral("paused"), status.paused},
-        {QStringLiteral("pendingCount"), status.pendingCount},
-        {QStringLiteral("lastSuccessAt"), nullable(status.lastSuccessAt)},
-        {QStringLiteral("lastError"), nullable(status.lastError)},
-        {QStringLiteral("lastRetryAt"), nullable(status.lastRetryAt)},
-        {QStringLiteral("enrollmentExpiresAt"), nullable(status.enrollmentExpiresAt)},
-    };
+    const QJsonDocument doc = QJsonDocument::fromJson(body);
+    if (doc.isObject()) {
+        const QJsonObject obj = doc.object();
+        const QString error = obj.value(QStringLiteral("error")).toString();
+        if (!error.isEmpty())
+            return error;
+        const QString status = obj.value(QStringLiteral("status")).toString();
+        if (!status.isEmpty())
+            return status;
+    }
+    return fallback;
 }
 }   // namespace
 
-QString Community::storageRoot()
+Community::Community(const QUrl &defaultMachineBase, QObject *parent)
+    : QObject(parent)
 {
-    QString config;
-    if (qEnvironmentVariableIsSet("CONFIG_PATH"))
-        config = qEnvironmentVariable("CONFIG_PATH");
-    else if (QFileInfo(QStringLiteral("/meticulous-user")).isDir())
-        config = QStringLiteral("/meticulous-user/config");
-    else
-        config = QDir::tempPath() + QStringLiteral("/meticulous-dial-config");   // as the Rust debug build
-    if (config.isEmpty())
-        return QStringLiteral("community-upload");
-    return QDir::cleanPath(config + QStringLiteral("/community-upload"));
-}
-
-Community::Community(const QUrl &defaultMachineBase, QObject *parent) : QObject(parent)
-{
-    m_commands = std::make_unique<QThreadPool>();
-    m_commands->setMaxThreadCount(1);   // commands run one after the other, in order
-
-    UploadService::Config config;
-    config.root = storageRoot();
-    if (qEnvironmentVariableIsSet("COMMUNITY_API_BASE"))
-        config.communityBase = qEnvironmentVariable("COMMUNITY_API_BASE");
     if (qEnvironmentVariableIsSet("MACHINE_API_BASE"))
-        config.machineBase = qEnvironmentVariable("MACHINE_API_BASE");
+        m_machineBase = QUrl(qEnvironmentVariable("MACHINE_API_BASE"));
     else if (defaultMachineBase.isValid() && !defaultMachineBase.isEmpty())
-        config.machineBase = defaultMachineBase.toString();
-    QString error;
-    m_service = UploadService::create(config, &error);
-    if (!m_service) {
-        qCritical("[CommunityUpload] initialization_failed");
-        m_unavailableError = error;
-    } else {
-        qInfo("[CommunityUpload] storage %s, community %s, machine %s", qPrintable(config.root),
-              qPrintable(config.communityBase), qPrintable(config.machineBase));
-    }
+        m_machineBase = defaultMachineBase;
+    else
+        m_machineBase = QUrl(QStringLiteral("http://127.0.0.1:8080"));
+
+    m_status = defaultStatus(QStringLiteral("not_connected"));
+
+    // Real-time updates arrive via `community_status` Socket.IO events from
+    // Backend.qml; this slow timer is only a lightweight safety net on boot or
+    // Socket.IO reconnect gaps.
+    m_pollTimer.setInterval(kFallbackPollIntervalMs);
+    connect(&m_pollTimer, &QTimer::timeout, this, &Community::refreshStatus);
+    m_pollTimer.start();
+
     refreshStatus();
+}
 
-    m_refreshTimer.setInterval(1000);
-    connect(&m_refreshTimer, &QTimer::timeout, this, &Community::refreshStatus);
-    m_refreshTimer.start();
+QUrl Community::endpointUrl(const QString &path) const
+{
+    QUrl url = m_machineBase;
+    QString basePath = url.path();
+    while (basePath.endsWith(QLatin1Char('/')))
+        basePath.chop(1);
+    url.setPath(basePath + path);
+    return url;
+}
 
-    if (m_service) {
-        m_worker = new CommunityWorker(m_service.get(), &m_stop, [this] {
-            QMetaObject::invokeMethod(this, &Community::refreshStatus, Qt::QueuedConnection);
-        });
-        m_worker->start(QThread::LowPriority);
+QVariantMap Community::defaultStatus(const QString &state, const QString &lastError)
+{
+    return {
+        {QStringLiteral("state"), state},
+        {QStringLiteral("connected"), state == QLatin1String("connected") || state == QLatin1String("upload_paused")},
+        {QStringLiteral("paused"), state == QLatin1String("upload_paused")},
+        {QStringLiteral("pendingCount"), 0},
+        {QStringLiteral("lastSuccessAt"), QVariant::fromValue(nullptr)},
+        {QStringLiteral("lastError"), lastError.isEmpty() ? QVariant::fromValue(nullptr) : QVariant(lastError)},
+        {QStringLiteral("lastRetryAt"), QVariant::fromValue(nullptr)},
+        {QStringLiteral("enrollmentExpiresAt"), QVariant::fromValue(nullptr)},
+    };
+}
+
+QVariantMap Community::normalizeStatus(const QVariantMap &raw)
+{
+    QString state = raw.value(QStringLiteral("state")).toString();
+    if (state != QLatin1String("not_connected") && state != QLatin1String("connected")
+        && state != QLatin1String("upload_paused") && state != QLatin1String("unavailable")) {
+        state = QStringLiteral("not_connected");
     }
-    if (QCoreApplication::instance())
-        connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, this, &Community::stop);
-    static bool postRoutineAdded = false;
-    if (!postRoutineAdded) {
-        qAddPostRoutine(&Community::stopAtExit);
-        postRoutineAdded = true;
-    }
-    s_running = this;
+    const bool connected = raw.contains(QStringLiteral("connected"))
+        ? raw.value(QStringLiteral("connected")).toBool()
+        : (state == QLatin1String("connected") || state == QLatin1String("upload_paused"));
+    const bool paused = raw.contains(QStringLiteral("paused"))
+        ? raw.value(QStringLiteral("paused")).toBool()
+        : (state == QLatin1String("upload_paused"));
+    const int pendingCount = qMax(0, raw.value(QStringLiteral("pendingCount")).toInt());
+
+    return {
+        {QStringLiteral("state"), state},
+        {QStringLiteral("connected"), connected},
+        {QStringLiteral("paused"), paused},
+        {QStringLiteral("pendingCount"), pendingCount},
+        {QStringLiteral("lastSuccessAt"), nullableNumber(raw.value(QStringLiteral("lastSuccessAt")))},
+        {QStringLiteral("lastError"), nullableString(raw.value(QStringLiteral("lastError")))},
+        {QStringLiteral("lastRetryAt"), nullableNumber(raw.value(QStringLiteral("lastRetryAt")))},
+        {QStringLiteral("enrollmentExpiresAt"), nullableNumber(raw.value(QStringLiteral("enrollmentExpiresAt")))},
+    };
 }
 
-Community::~Community()
+void Community::applyNormalizedStatus(const QVariantMap &raw)
 {
-    stop();
-    if (s_running == this)
-        s_running = nullptr;
-}
-
-void Community::stopAtExit()
-{
-    if (s_running)
-        s_running->stop();
-}
-
-void Community::stop()
-{
-    if (m_stop.exchange(true))
+    const QVariantMap normalized = normalizeStatus(raw);
+    if (m_status == normalized)
         return;
-    m_refreshTimer.stop();
-    bool workerStopped = true;
-    if (m_worker) {
-        m_worker->wake();
-        workerStopped = m_worker->wait(5000);
-        if (workerStopped)
-            delete m_worker;
-        m_worker = nullptr;
-    }
-    const bool commandsStopped = m_commands->waitForDone(5000);
-    if (!workerStopped || !commandsStopped) {
-        // A thread is still inside the service (a write that does not return): leave them to the exit.
-        qWarning("[CommunityUpload] the uploader did not stop in time");
-        (void)m_service.release();
-        (void)m_commands.release();
-    }
+    m_status = normalized;
+    emit statusChanged();
+}
+
+void Community::applyStatusFromBackend(const QVariantMap &payload)
+{
+    applyNormalizedStatus(payload);
 }
 
 void Community::refreshStatus()
 {
-    const UploadStatus status = m_service ? m_service->status() : unavailableStatus(m_unavailableError);
-    if (m_lastStatus && *m_lastStatus == status)
+    if (m_statusRequestInFlight)
         return;
-    m_lastStatus = std::make_unique<UploadStatus>(status);
-    m_status = toVariant(status);
-    emit statusChanged();
-}
+    m_statusRequestInFlight = true;
 
-void Community::runCommand(std::function<void()> task)
-{
-    m_commands->start(std::move(task));
+    QNetworkRequest request(endpointUrl(QStringLiteral("/api/v2/community/status")));
+    request.setTransferTimeout(kRequestTimeoutMs);
+    QNetworkReply *reply = m_nam.get(request);
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+        m_statusRequestInFlight = false;
+        const QByteArray body = reply->readAll();
+        const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const bool ok = reply->error() == QNetworkReply::NoError && httpStatus >= 200 && httpStatus < 300;
+        reply->deleteLater();
+        if (!ok) {
+            if (httpStatus == 404) {
+                applyNormalizedStatus(defaultStatus(
+                    QStringLiteral("unavailable"),
+                    QString::fromLatin1(kBackendUpgradeMessage)));
+            }
+            return;
+        }
+        const QJsonDocument doc = QJsonDocument::fromJson(body);
+        if (doc.isObject())
+            applyNormalizedStatus(doc.object().toVariantMap());
+    });
 }
 
 void Community::beginEnrollment(const QString &machineSerial)
 {
-    if (!m_service || m_stop.load()) {
-        QMetaObject::invokeMethod(
-            this, [this] { emit enrollmentResult({{QStringLiteral("error"), QString::fromLatin1(kUnavailableMessage)}}); },
-            Qt::QueuedConnection);
-        return;
-    }
-    UploadService *service = m_service.get();
-    const std::optional<QString> serial = machineSerial.isEmpty() ? std::nullopt : std::optional<QString>(machineSerial);
-    runCommand([this, service, serial] {
-        QString error;
-        const auto enrollment = service->beginEnrollment(serial, &error);
+    QJsonObject payload;
+    if (!machineSerial.isEmpty())
+        payload.insert(QStringLiteral("machineSerial"), machineSerial);
+
+    QNetworkRequest request(endpointUrl(QStringLiteral("/api/v2/community/enroll")));
+    request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+    request.setTransferTimeout(kRequestTimeoutMs);
+    QNetworkReply *reply = m_nam.post(request, QJsonDocument(payload).toJson(QJsonDocument::Compact));
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+        const QByteArray body = reply->readAll();
+        const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QString netError = reply->errorString();
+        const bool ok = reply->error() == QNetworkReply::NoError && httpStatus >= 200 && httpStatus < 300;
+        reply->deleteLater();
+
         QVariantMap result;
-        if (enrollment) {
-            result.insert(QStringLiteral("qrUrl"), enrollment->qrUrl);
-            result.insert(QStringLiteral("expiresAt"), QVariant::fromValue(enrollment->expiresAt));
+        const QJsonDocument doc = QJsonDocument::fromJson(body);
+        if (ok && doc.isObject()) {
+            const QJsonObject obj = doc.object();
+            const QString qrUrl = obj.value(QStringLiteral("qrUrl")).toString();
+            const qint64 expiresAt = static_cast<qint64>(obj.value(QStringLiteral("expiresAt")).toDouble());
+            if (!qrUrl.isEmpty()) {
+                result.insert(QStringLiteral("qrUrl"), qrUrl);
+                result.insert(QStringLiteral("expiresAt"), QVariant::fromValue(expiresAt));
+            } else {
+                result.insert(QStringLiteral("error"), extractErrorMessage(body, QStringLiteral("Could not create a secure code")));
+            }
+        } else if (httpStatus == 404) {
+            result.insert(QStringLiteral("error"), QString::fromLatin1(kBackendUpgradeMessage));
         } else {
-            result.insert(QStringLiteral("error"), error);
+            result.insert(QStringLiteral("error"),
+                          extractErrorMessage(body, netError.isEmpty() ? QString::fromLatin1(kUnavailableMessage) : netError));
         }
-        QMetaObject::invokeMethod(
-            this,
-            [this, result] {
-                refreshStatus();
-                emit enrollmentResult(result);
-            },
-            Qt::QueuedConnection);
+        refreshStatus();
+        emit enrollmentResult(result);
     });
 }
 
 void Community::setUploadPaused(bool paused)
 {
-    if (!m_service || m_stop.load()) {
-        QMetaObject::invokeMethod(
-            this,
-            [this] { emit operationFinished(QStringLiteral("setUploadPaused"), QString::fromLatin1(kUnavailableMessage)); },
-            Qt::QueuedConnection);
-        return;
-    }
-    UploadService *service = m_service.get();
-    runCommand([this, service, paused] {
-        const QString error = service->setPaused(paused);
-        QMetaObject::invokeMethod(
-            this,
-            [this, error] {
-                refreshStatus();
-                emit operationFinished(QStringLiteral("setUploadPaused"), error);
-            },
-            Qt::QueuedConnection);
+    QJsonObject payload;
+    payload.insert(QStringLiteral("paused"), paused);
+
+    QNetworkRequest request(endpointUrl(QStringLiteral("/api/v2/community/pause")));
+    request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+    request.setTransferTimeout(kRequestTimeoutMs);
+    QNetworkReply *reply = m_nam.post(request, QJsonDocument(payload).toJson(QJsonDocument::Compact));
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+        const QByteArray body = reply->readAll();
+        const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QString netError = reply->errorString();
+        const bool ok = reply->error() == QNetworkReply::NoError && httpStatus >= 200 && httpStatus < 300;
+        reply->deleteLater();
+
+        const QJsonDocument doc = QJsonDocument::fromJson(body);
+        if (ok && doc.isObject()) {
+            applyNormalizedStatus(doc.object().toVariantMap());
+            emit operationFinished(QStringLiteral("setUploadPaused"), QString());
+        } else {
+            refreshStatus();
+            const QString message = httpStatus == 404
+                ? QString::fromLatin1(kBackendUpgradeMessage)
+                : extractErrorMessage(body, netError.isEmpty() ? QString::fromLatin1(kUnavailableMessage) : netError);
+            emit operationFinished(QStringLiteral("setUploadPaused"), message);
+        }
     });
 }
 
 void Community::disconnect()
 {
-    if (!m_service || m_stop.load()) {
-        QMetaObject::invokeMethod(
-            this,
-            [this] { emit operationFinished(QStringLiteral("disconnect"), QString::fromLatin1(kUnavailableMessage)); },
-            Qt::QueuedConnection);
-        return;
-    }
-    UploadService *service = m_service.get();
-    runCommand([this, service] {
-        QString error;
-        {
-            QtHttpClient http(&m_stop);
-            error = service->disconnect(http);
+    QNetworkRequest request(endpointUrl(QStringLiteral("/api/v2/community/disconnect")));
+    request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+    request.setTransferTimeout(kRequestTimeoutMs);
+    QNetworkReply *reply = m_nam.post(request, QByteArrayLiteral("{}"));
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+        const QByteArray body = reply->readAll();
+        const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QString netError = reply->errorString();
+        const bool ok = reply->error() == QNetworkReply::NoError && httpStatus >= 200 && httpStatus < 300;
+        reply->deleteLater();
+
+        const QJsonDocument doc = QJsonDocument::fromJson(body);
+        if (ok && doc.isObject()) {
+            applyNormalizedStatus(doc.object().toVariantMap());
+            emit operationFinished(QStringLiteral("disconnect"), QString());
+        } else {
+            refreshStatus();
+            const QString message = httpStatus == 404
+                ? QString::fromLatin1(kBackendUpgradeMessage)
+                : extractErrorMessage(body, netError.isEmpty() ? QString::fromLatin1(kUnavailableMessage) : netError);
+            emit operationFinished(QStringLiteral("disconnect"), message);
         }
-        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-        QMetaObject::invokeMethod(
-            this,
-            [this, error] {
-                refreshStatus();
-                emit operationFinished(QStringLiteral("disconnect"), error);
-            },
-            Qt::QueuedConnection);
     });
 }
 
 QString Community::factoryResetLocal()
 {
-    if (!m_service)
-        return QString::fromLatin1(kUnavailableMessage);
-    const QString error = m_service->factoryResetLocal();
-    refreshStatus();
-    return error;
+    // Backend's `/api/v1/machine/factory_reset` atomically wipes Community state
+    // on disk; reset the cached UI status immediately so the UI reflects it.
+    applyNormalizedStatus(defaultStatus(QStringLiteral("not_connected")));
+    return QString();
 }
 
 QString Community::scanHistory()
 {
-    if (!m_service)
+    if (m_status.value(QStringLiteral("state")).toString() == QLatin1String("unavailable"))
         return QString::fromLatin1(kUnavailableMessage);
-    return m_service->requestHistoryScan();
+
+    QNetworkRequest request(endpointUrl(QStringLiteral("/api/v2/community/sync-now")));
+    request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+    request.setTransferTimeout(kRequestTimeoutMs);
+    QNetworkReply *reply = m_nam.post(request, QByteArrayLiteral("{}"));
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    return QString();
 }

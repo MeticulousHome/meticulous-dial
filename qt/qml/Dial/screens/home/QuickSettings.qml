@@ -31,8 +31,8 @@ Item {
         { key: "delete_pour_over_profile", label: "Delete profile", longpress: true, hasSeparator: true }
     ])
     readonly property var freePourInProgressSettings: [
-        { key: "resume_free_pour", label: "Resume Free Pour" },
-        { key: "abort_free_pour", label: "Abort Free Pour", longpress: true, hasSeparator: true },
+        { key: "resume_free_pour", label: "Resume Pour Over" },
+        { key: "abort_free_pour", label: "Abort Pour Over", longpress: true, hasSeparator: true },
         { key: "exit", label: "Exit menu" }
     ]
     readonly property var prevScreenSetting: ({ key: "prevScreen", label: "Back", hasSeparator: true })
@@ -169,6 +169,9 @@ Item {
             break
         case "abort_free_pour":
             console.log("[free-pour] aborted", JSON.stringify({ source: "context_menu" }))
+            if (PourOverSession.backendSupported && PourOverSession.active) {
+                PourOverSession.abort()
+            }
             Nav.setScreen("profileHome")
             close()
             break
@@ -180,6 +183,9 @@ Item {
         onDoubleClick: {
             if (Nav.screen !== "freePour" && Nav.screen !== "guidedPourOver") return
             console.log("[free-pour] aborted", JSON.stringify({ source: "double_press_context_menu" }))
+            if (PourOverSession.backendSupported && PourOverSession.active) {
+                PourOverSession.abort()
+            }
             Nav.setScreen("profileHome")
             quick.close()
         }
