@@ -30,6 +30,12 @@ Item {
     readonly property var pourOverProfileContextSettings: freePourContextSettings.concat([
         { key: "delete_pour_over_profile", label: "Delete profile", longpress: true, hasSeparator: true }
     ])
+    readonly property var freePourV2SetupSettings: [
+        { key: "po_brewer", label: "Brewer" },
+        { key: "po_server", label: "Server" },
+        { key: "po_temperature", label: "Water Temp" },
+        { key: "po_highlight", label: "Highlight", hasSeparator: true }
+    ]
     readonly property var freePourInProgressSettings: [
         { key: "resume_free_pour", label: "Resume Pour Over" },
         { key: "abort_free_pour", label: "Abort Pour Over", longpress: true, hasSeparator: true },
@@ -92,9 +98,14 @@ Item {
             settings = inBrewSettings
             break
         case "freePour":
-        case "guidedPourOver":
-            settings = freePourInProgressSettings
+        case "guidedPourOver": {
+            const isV2Setup = PourOverSession.v2ScreenActive
+                && (PourOverSession.stage === "waiting_for_rig" || PourOverSession.stage === "weigh_coffee")
+            settings = isV2Setup
+                ? freePourV2SetupSettings.concat(freePourInProgressSettings)
+                : freePourInProgressSettings
             break
+        }
         default: {
             const requiresProfileContext = Profiles.profiles.length > 0 && currentScreen === "profileHome" && Profiles.homeMode === "espresso"
             const requiresFreePourContext = currentScreen === "profileHome" && Profiles.homeMode === "free_pour"
@@ -127,6 +138,11 @@ Item {
     Connections {
         target: Profiles
         function onHomeModeChanged() { quick.rebuild() }
+    }
+    Connections {
+        target: PourOverSession
+        function onV2ScreenActiveChanged() { quick.rebuild() }
+        function onStageChanged() { quick.rebuild() }
     }
 
     onCounterESGGChanged: {
@@ -263,6 +279,22 @@ Item {
                 Nav.setScreen("freePourHistory")
                 // Keep the chart blocked until the bubble has closed so this press cannot click through.
                 quick.close(true)
+                break
+            case "po_brewer":
+                quick.close(true)
+                PourOverSession.requestSetupEditor("brewer")
+                break
+            case "po_server":
+                quick.close(true)
+                PourOverSession.requestSetupEditor("server")
+                break
+            case "po_temperature":
+                quick.close(true)
+                PourOverSession.requestSetupEditor("temperature")
+                break
+            case "po_highlight":
+                quick.close(true)
+                PourOverSession.requestSetupEditor("highlight")
                 break
             case "resume_free_pour":
                 console.log("[free-pour] context_closed", JSON.stringify({ action: "resume" }))

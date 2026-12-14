@@ -3,7 +3,7 @@
 //   - Twist Dial: set dose in Setup (15g · 1:16 default, scales Guided stops)
 //   - Press Dial: Coffee is in -> Ready (Setup/Weigh Coffee) | Finish brew (Brewing/Paused) | History Chart (Complete)
 //   - Tare button (onSingleTare): Weigh Coffee / Re-zero (Setup) | Back to Setup (Ready)
-//   - Context button (onContext) or Hold Dial (onLongEncoder): Brew Settings (Dripper & Water Temp)
+//   - Hold Dial (onLongEncoder) or Quick Settings (Context): Brew Settings (Brewer, Server, Water Temp, Highlight)
 // Enforces a hard >= 18px typography floor everywhere and always counts UP to target.
 import QtQuick
 import Dial
@@ -147,6 +147,15 @@ Item {
         }
     }
 
+    Connections {
+        target: PourOverSession
+        function onSetupEditorRequested(editorKey) {
+            if (v2.stage !== "waiting_for_rig" && v2.stage !== "weigh_coffee") return
+            setupOverlay.open(editorKey)
+            v2.setupMenuOpen = true
+        }
+    }
+
     GestureHandler {
         enabled: !v2.transitioning && !Nav.bubbleInterceptsGesture
 
@@ -234,21 +243,9 @@ Item {
             }
         }
 
-        // Physical Context button (and Hold Dial): opens Brew Settings (Dripper & Temp).
-        onContext: {
-            if (v2.setupMenuOpen) {
-                setupOverlay.handleContext()
-                return
-            }
-            if (v2.stage === "waiting_for_rig" || v2.stage === "weigh_coffee") {
-                setupOverlay.open()
-                v2.setupMenuOpen = true
-            }
-        }
-
         onLongEncoder: {
             if (!v2.setupMenuOpen && (v2.stage === "waiting_for_rig" || v2.stage === "weigh_coffee")) {
-                setupOverlay.open()
+                setupOverlay.open("")
                 v2.setupMenuOpen = true
             }
         }

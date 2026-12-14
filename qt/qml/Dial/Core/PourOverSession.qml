@@ -22,6 +22,11 @@ QtObject {
     readonly property string stage: state && state.stage ? String(state.stage) : "idle"
 
     signal sessionUpdated(var liveState)
+    signal setupEditorRequested(string editorKey)
+
+    function requestSetupEditor(editorKey) {
+        setupEditorRequested(editorKey || "")
+    }
 
     Component.onCompleted: {
         const saved = Native.storageGet(highlightColorStorageKey, "blue")
