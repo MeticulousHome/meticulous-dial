@@ -256,9 +256,6 @@ function stageHeadline(session) {
     }
     if (stage === "drawdown") return "DRAWDOWN"
     if (stage === "paused") return "BREWING PAUSED"
-    if (stage === "finish_requested") return "BREWING PAUSED"
-    if (stage === "measuring") return "SAVING BREW"
-    if (stage === "replace_server") return "BREWING PAUSED"
     if (stage === "result") return "BREW SAVED"
     return isGuided ? String(session.profileName || "POUR OVER").toUpperCase() : "FREE POUR"
 }

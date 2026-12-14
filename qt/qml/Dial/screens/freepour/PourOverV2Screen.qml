@@ -91,8 +91,6 @@ Item {
             || _prevStage === "waiting"
             || _prevStage === "drawdown"
             || _prevStage === "paused"
-            || _prevStage === "finish_requested"
-            || _prevStage === "measuring"
         _prevStage = stage
         // Automatically open the scrubbable Summary & Overview Chart only on a fresh brew finish.
         if (stage === "result" && wasBrewing && !setupMenuOpen) {
@@ -547,7 +545,7 @@ Item {
     Item {
         id: pausedView
         anchors.fill: parent
-        visible: (v2.stage === "paused" || v2.stage === "finish_requested" || v2.stage === "measuring" || v2.stage === "replace_server") && !v2.setupMenuOpen
+        visible: v2.stage === "paused" && !v2.setupMenuOpen
 
         readonly property bool hasLiveYield: !!(v2.session && v2.session.beverageG !== null && v2.session.beverageG !== undefined && Number(v2.session.beverageG) > 0)
 
