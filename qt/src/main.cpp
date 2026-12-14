@@ -172,15 +172,13 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("Dial.Native", 1, 0, "Socket", socket);
     qmlRegisterSingletonInstance("Dial.Native", 1, 0, "Sentry", new SentryBridge(&app));
     // Tests never reach real services: unless DIAL_EXTERNAL_SERVICES=1 (the machine's launcher sets it), the
-    // Community uploader talks to a dead local port and the QML only to the backend (netguard.h).
+    // QML talks only to the backend and this machine (netguard.h).
     const bool external = netguard::externalServicesAllowed();
     if (!external) {
-        if (!netguard::isLocalUrl(qEnvironmentVariable("COMMUNITY_API_BASE")))
-            qputenv("COMMUNITY_API_BASE", "http://127.0.0.1:9");
         qInfo("external services are off: only %s and this machine are reached (DIAL_EXTERNAL_SERVICES=1 enables them)",
               qPrintable(options.apiUrl.host()));
     }
-    // The Community uploader (community_upload.rs); its worker thread starts here.
+    // Thin /api/v2/community proxy talking to the backend.
     auto *community = new Community(options.apiUrl, &app);
     qmlRegisterSingletonInstance("Dial.Native", 1, 0, "Community", community);
     qmlRegisterType<PlotLine>("Dial.Native", 1, 0, "PlotLine");
