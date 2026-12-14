@@ -143,7 +143,9 @@ Item {
                 return
             }
             // Step 2 (ready): pour-only start — no press needed.
-            if (v2.stage === "pouring" || v2.stage === "waiting" || v2.stage === "drawdown" || v2.stage === "paused") {
+            // Only finish on press when not actively pouring (waiting / drawdown / paused),
+            // where the "PRESS DIAL TO FINISH" hint is shown.
+            if (v2.stage === "waiting" || v2.stage === "drawdown" || v2.stage === "paused") {
                 PourOverSession.finish({})
                 return
             }
