@@ -189,12 +189,17 @@ test("rotary dose, water temp, equipment cycling, and rollback fallback stay wit
 
 test("all Refined Approach A Pour Over V2 QML files enforce the 18px minimum typography floor", () => {
   assert.equal(MIN_FONT_PX, 18);
-  const qmlDir = path.resolve(process.cwd(), "qt/qml/Dial/screens/freepour");
-  for (const name of ["PourOverV2Screen.qml", "FlowPaceBar.qml", "SetupMenuOverlay.qml"]) {
-    const src = fs.readFileSync(path.join(qmlDir, name), "utf8");
+  const files = [
+    "qt/qml/Dial/screens/freepour/PourOverV2Screen.qml",
+    "qt/qml/Dial/screens/freepour/FlowPaceBar.qml",
+    "qt/qml/Dial/screens/freepour/SetupMenuOverlay.qml",
+    "qt/qml/Dial/components/SyncStatusToast.qml",
+  ];
+  for (const rel of files) {
+    const src = fs.readFileSync(path.resolve(process.cwd(), rel), "utf8");
     for (const match of src.matchAll(/font\.pixelSize\s*:\s*([0-9]+(?:\.[0-9]+)?)/g)) {
       const px = Number(match[1]);
-      assert.ok(px >= MIN_FONT_PX, `${name} contains font.pixelSize: ${px} (< ${MIN_FONT_PX}px floor)`);
+      assert.ok(px >= MIN_FONT_PX, `${rel} contains font.pixelSize: ${px} (< ${MIN_FONT_PX}px floor)`);
     }
   }
 });

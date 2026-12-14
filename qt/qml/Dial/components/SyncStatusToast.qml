@@ -14,7 +14,7 @@ import QtQuick
 Item {
     id: root
     anchors.horizontalCenter: parent ? parent.horizontalCenter : undefined
-    y: showing ? 368 : 426
+    y: showing ? 366 : 426
     z: 90
     width: pill.width
     height: pill.height
@@ -42,7 +42,7 @@ Item {
 
     Rectangle {
         id: pill
-        height: 44
+        height: 46
         width: Math.min(row.implicitWidth + 28, 316)
         radius: height / 2
         color: "#FA111215"
@@ -55,9 +55,9 @@ Item {
             spacing: 8
 
             Rectangle {
-                width: 22
-                height: 22
-                radius: 11
+                width: 24
+                height: 24
+                radius: 12
                 color: "#3334D399"
                 anchors.verticalCenter: parent.verticalCenter
 
@@ -65,7 +65,7 @@ Item {
                     anchors.centerIn: parent
                     text: "✓"
                     color: "#34D399"
-                    font.pixelSize: 16
+                    font.pixelSize: 18
                     font.weight: Font.Bold
                 }
             }
@@ -73,18 +73,18 @@ Item {
             Text {
                 text: root.profileName
                 color: "#FFFFFF"
-                font.pixelSize: 16
+                font.pixelSize: 18
                 font.weight: Font.DemiBold
                 elide: Text.ElideRight
                 maximumLineCount: 1
-                width: Math.min(implicitWidth, 180)
+                width: Math.min(implicitWidth, 168)
                 anchors.verticalCenter: parent.verticalCenter
             }
 
             Text {
                 text: "Updated"
                 color: "#34D399"
-                font.pixelSize: 16
+                font.pixelSize: 18
                 font.weight: Font.DemiBold
                 anchors.verticalCenter: parent.verticalCenter
             }

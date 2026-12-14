@@ -279,7 +279,7 @@ QtObject {
                         else _profileIdToFind = profileId
                     }
                 }
-                communityProfileUpdated(updatedName)
+                if (isIdleHome) communityProfileUpdated(updatedName)
             }
             return
         }
