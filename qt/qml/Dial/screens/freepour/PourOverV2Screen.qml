@@ -19,6 +19,7 @@ Item {
     property bool confirmingPreloadedDose: false
     property real animatedConfirmDoseG: 0
     property real confirmRingProgress: 0
+    property real draftDoseG: -1
 
     readonly property var session: PourOverSession.state
     readonly property var highlight: Geo.highlightById(PourOverSession.highlightColorId)
@@ -27,7 +28,7 @@ Item {
     readonly property var ringState: Geo.computeRingState(session)
     readonly property real liveWeightG: Math.max(0, Number(session ? session.weightG : 0))
     readonly property real liveFlowGps: Math.max(0, Number(session ? session.flowGps : 0))
-    readonly property real doseG: Number(session ? session.doseG : 15)
+    readonly property real doseG: draftDoseG > 0 ? draftDoseG : Number(session ? session.doseG : 15)
     readonly property real tempC: Math.round(Number(session ? session.temperatureC : 93))
     readonly property bool prePourFlashing: Geo.isPrePourFlashing(session)
     readonly property string approachState: Geo.pourApproachState(session)
@@ -67,8 +68,36 @@ Item {
         onFinished: {
             v2.confirmingPreloadedDose = false
             v2.confirmRingProgress = 0
-            PourOverSession.update({ armReady: true })
+            doseUpdateTimer.stop()
+            const payload = { armReady: true }
+            if (v2.draftDoseG > 0) {
+                payload.doseG = v2.draftDoseG
+                v2.draftDoseG = -1
+            }
+            PourOverSession.update(payload)
         }
+    }
+
+    Timer {
+        id: doseUpdateTimer
+        interval: 180
+        repeat: false
+        onTriggered: v2.flushDraftDose()
+    }
+
+    function stepDose(direction) {
+        draftDoseG = Geo.stepDoseG(doseG, direction)
+        doseUpdateTimer.restart()
+    }
+
+    function flushDraftDose() {
+        if (draftDoseG <= 0) return
+        const target = draftDoseG
+        PourOverSession.update({ doseG: target }).then(() => {
+            if (!doseUpdateTimer.running && v2.draftDoseG === target) {
+                v2.draftDoseG = -1
+            }
+        })
     }
 
     readonly property string dialProbe_freePourStage: stage
@@ -87,6 +116,10 @@ Item {
     }
 
     onStageChanged: {
+        if (stage !== "waiting_for_rig" && stage !== "weigh_coffee") {
+            doseUpdateTimer.stop()
+            draftDoseG = -1
+        }
         const wasBrewing = _prevStage === "pouring"
             || _prevStage === "waiting"
             || _prevStage === "drawdown"
@@ -107,8 +140,7 @@ Item {
                 return
             }
             if (v2.stage === "waiting_for_rig" || v2.stage === "weigh_coffee") {
-                const nextDose = Geo.stepDoseG(v2.doseG, "left")
-                PourOverSession.update({ doseG: nextDose })
+                v2.stepDose("left")
             }
         }
 
@@ -118,8 +150,7 @@ Item {
                 return
             }
             if (v2.stage === "waiting_for_rig" || v2.stage === "weigh_coffee") {
-                const nextDose = Geo.stepDoseG(v2.doseG, "right")
-                PourOverSession.update({ doseG: nextDose })
+                v2.stepDose("right")
             }
         }
 
@@ -133,13 +164,20 @@ Item {
                 // If coffee was pre-loaded off-scale (settled rig with 0g delta), animate 0.0g -> dose
                 // so confirming feels identical to pouring the coffee dose on-scale!
                 if (v2.prepRigSettled && v2.prepCoffeeG < 0.5 && !v2.prepSuspiciousHardware) {
+                    doseUpdateTimer.stop()
                     v2.confirmingPreloadedDose = true
                     v2.animatedConfirmDoseG = 0
                     v2.confirmRingProgress = 0
                     confirmDoseAnim.restart()
                     return
                 }
-                PourOverSession.update({ armReady: true })
+                doseUpdateTimer.stop()
+                const armPayload = { armReady: true }
+                if (v2.draftDoseG > 0) {
+                    armPayload.doseG = v2.draftDoseG
+                    v2.draftDoseG = -1
+                }
+                PourOverSession.update(armPayload)
                 return
             }
             // Step 2 (ready): pour-only start — no press needed.
