@@ -122,7 +122,12 @@ Item {
     property string _prevStage: ""
 
     Component.onCompleted: {
+        PourOverSession.v2ScreenActive = true
         _prevStage = stage
+    }
+
+    Component.onDestruction: {
+        PourOverSession.v2ScreenActive = false
     }
 
     onStageChanged: {

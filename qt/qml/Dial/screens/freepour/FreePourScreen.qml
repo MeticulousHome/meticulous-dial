@@ -65,7 +65,6 @@ Item {
     // or when `testScale` is injected by legacy E2E tests).
     property bool v2Mode: false
     readonly property bool useV2: v2Mode && testScale === null && PourOverSession.backendSupported
-    onUseV2Changed: PourOverSession.v2ScreenActive = useV2
 
     // Test probes
     readonly property string dialProbe_freePourStage: useV2 ? PourOverSession.stage : stage
@@ -162,11 +161,9 @@ Item {
                 })
             }
         }
-        PourOverSession.v2ScreenActive = useV2
         runEffects()
     }
     Component.onDestruction: {
-        PourOverSession.v2ScreenActive = false
         Log.logFreePour("screen_exited", { runId: runId, stage: stage, session_saved: !!(r && r.sessionSaved) })
     }
 
