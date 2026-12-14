@@ -133,6 +133,15 @@ void Community::applyStatusFromBackend(const QVariantMap &payload)
     applyNormalizedStatus(payload);
 }
 
+void Community::setSocketConnected(bool connected)
+{
+    if (connected) {
+        m_pollTimer.stop();
+    } else if (!m_pollTimer.isActive()) {
+        m_pollTimer.start();
+    }
+}
+
 void Community::refreshStatus()
 {
     if (m_statusRequestInFlight)

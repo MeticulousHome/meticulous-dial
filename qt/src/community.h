@@ -43,6 +43,7 @@ public:
     Q_INVOKABLE QString scanHistory();
     Q_INVOKABLE void refreshStatus();
     Q_INVOKABLE void applyStatusFromBackend(const QVariantMap &payload);
+    Q_INVOKABLE void setSocketConnected(bool connected);
 
 signals:
     void statusChanged();

@@ -24,6 +24,11 @@ QtObject {
 
     property Connections _socket: Connections {
         target: Socket
+        function onConnectedChanged() {
+            if (typeof Community !== "undefined" && Community.setSocketConnected) {
+                Community.setSocketConnected(Socket.connected)
+            }
+        }
         function onConnectedToServer() {
             Profiles.refetchAll()
             if (typeof Community !== "undefined" && Community.refreshStatus) Community.refreshStatus()
