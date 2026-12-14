@@ -20,6 +20,7 @@ Item {
     property real animatedConfirmDoseG: 0
     property real confirmRingProgress: 0
     property real draftDoseG: -1
+    property int _doseSeq: 0
 
     readonly property var session: PourOverSession.state
     readonly property var highlight: Geo.highlightById(PourOverSession.highlightColorId)
@@ -32,7 +33,13 @@ Item {
     readonly property real tempC: Math.round(Number(session ? session.temperatureC : 93))
     readonly property bool prePourFlashing: Geo.isPrePourFlashing(session)
     readonly property string approachState: Geo.pourApproachState(session)
-    readonly property real targetWaterG: isGuided ? Math.round(Number(session ? session.targetWaterG : 0)) : Math.round(doseG * 16)
+    readonly property real targetWaterG: {
+        if (!isGuided) return Math.round(doseG * 16)
+        const baseTarget = Number(session ? session.targetWaterG : 0)
+        const baseDose = Number(session ? session.doseG : 0)
+        if (draftDoseG > 0 && baseDose > 0) return Math.round(baseTarget * (draftDoseG / baseDose))
+        return Math.round(baseTarget)
+    }
     readonly property string ratioText: isGuided && ringState.ratioLabel ? ringState.ratioLabel : "1:16"
     readonly property bool prepRigSettled: !!(session && (session.prepRigSettled || stage === "weigh_coffee"))
     readonly property real prepCoffeeG: (session && session.prepCoffeeG !== null && session.prepCoffeeG !== undefined)
@@ -69,6 +76,7 @@ Item {
             v2.confirmingPreloadedDose = false
             v2.confirmRingProgress = 0
             doseUpdateTimer.stop()
+            v2._doseSeq += 1
             const payload = { armReady: true }
             if (v2.draftDoseG > 0) {
                 payload.doseG = v2.draftDoseG
@@ -80,21 +88,23 @@ Item {
 
     Timer {
         id: doseUpdateTimer
-        interval: 180
+        interval: 600
         repeat: false
         onTriggered: v2.flushDraftDose()
     }
 
     function stepDose(direction) {
+        _doseSeq += 1
         draftDoseG = Geo.stepDoseG(doseG, direction)
         doseUpdateTimer.restart()
     }
 
     function flushDraftDose() {
         if (draftDoseG <= 0) return
+        const seq = _doseSeq
         const target = draftDoseG
         PourOverSession.update({ doseG: target }).then(() => {
-            if (!doseUpdateTimer.running && v2.draftDoseG === target) {
+            if (!doseUpdateTimer.running && v2._doseSeq === seq) {
                 v2.draftDoseG = -1
             }
         })
@@ -118,6 +128,7 @@ Item {
     onStageChanged: {
         if (stage !== "waiting_for_rig" && stage !== "weigh_coffee") {
             doseUpdateTimer.stop()
+            _doseSeq += 1
             draftDoseG = -1
         }
         const wasBrewing = _prevStage === "pouring"
@@ -172,6 +183,7 @@ Item {
                     return
                 }
                 doseUpdateTimer.stop()
+                v2._doseSeq += 1
                 const armPayload = { armReady: true }
                 if (v2.draftDoseG > 0) {
                     armPayload.doseG = v2.draftDoseG
