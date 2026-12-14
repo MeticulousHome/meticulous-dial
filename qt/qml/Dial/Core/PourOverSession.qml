@@ -14,6 +14,7 @@ QtObject {
     property var state: null
     property var equipment: ({ brewers: [], vessels: [], defaultBrewerId: null })
     property bool backendSupported: true
+    property bool v2ScreenActive: false
     property bool busy: false
     property string lastError: ""
 

@@ -176,8 +176,7 @@ Item {
         enabled: !(Stats.extracting
                    || Nav.bubbleInterceptsGesture
                    || scale.noScalePopUpScreens.indexOf(Nav.screen) < 0
-                   || (PourOverSession.backendSupported
-                       && (Nav.screen === "freePour" || Nav.screen === "guidedPourOver")))
+                   || PourOverSession.v2ScreenActive)
         onTareDown: scale.tare()
     }
 
