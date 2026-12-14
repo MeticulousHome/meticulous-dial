@@ -1,5 +1,5 @@
-// 4-card rotary Press Setup picker (Brewer · Server · Water Temp · Weigh Coffee + Back)
-// Opened from the 0-click Ready screen when the user presses the dial.
+// 6-row Brew Setup menu (Brewer · Server · Water Temp · Highlight · Done · Exit to Home).
+// Opened via the Context button or a long dial press during setup.
 // Every label and value enforces the >= 18px readability floor on the 480x480 OLED.
 import QtQuick
 import Dial
@@ -404,7 +404,7 @@ Rectangle {
                 font.pixelSize: 20
             }
             Text {
-                text: "1:16 → 250g"
+                text: "1:16 → 240g"
                 color: Geo.WATER_BLUE
                 font.family: Theme.fontMono
                 font.pixelSize: 20
@@ -561,7 +561,7 @@ Rectangle {
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: (overlay.editingKey === "weigh_brewer_base" || overlay.editingKey === "weigh_brewer_dry") ? 332 : 332
+            y: 332
             text: overlay.editingKey === "weigh_brewer_base" || overlay.editingKey === "weigh_brewer_dry"
                 ? "CONTEXT BUTTON · SKIP"
                 : "PRESS DIAL TO CONFIRM"

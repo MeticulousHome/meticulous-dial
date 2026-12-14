@@ -145,7 +145,7 @@ function computeRingState(session) {
     return {
         progressFraction: progressFraction,
         notches: notches,
-        ratioLabel: ratio > 0.05 ? ("1:" + (ratio >= 10 ? ratio.toFixed(1) : ratio.toFixed(1))) : ("1:0"),
+        ratioLabel: ratio > 0.05 ? ("1:" + ratio.toFixed(1)) : ("1:0"),
         isGuided: false
     }
 }
