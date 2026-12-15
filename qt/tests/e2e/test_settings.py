@@ -478,7 +478,16 @@ def test_community_pairs_and_manages_uploads(screen, backend, stand_in):
     _, info = backend.get("/api/v1/machine")
     open_community(screen, f"c.failEnrollment = ''; c.expiresIn = 600; c.enrollments = 0; c.status = {NOT_CONNECTED}")
     wait_for_probe(screen, "communityMode", "connect")
-    screen.wait_for_text("Code expires in", timeout_s=5)
+    screen.wait_for_text("Expires in:", timeout_s=5)
+    assert screen.has_text("Connect to Community")
+    assert screen.has_text("Cloud Sync. Brew Profiles. Friends.")
+    # Guard against the Bubble's +60 px panel offset shifting the QR off the 480x480 circular screen center.
+    qr = screen.probe("qrGeometry")
+    assert qr is not None
+    assert abs((qr["x"] + qr["width"] / 2) - 240) <= 1, f"QR not horizontally centered on 480px dial: {qr}"
+    for cx in (qr["x"], qr["x"] + qr["width"]):
+        for cy in (qr["y"], qr["y"] + qr["height"]):
+            assert math.hypot(cx - 240, cy - 240) < 220, f"QR corner too close to circular bezel: {(cx, cy)} in {qr}"
     assert fake_value(screen, "c.lastSerial") == str(info["serial"])
     assert fake_value(screen, "c.enrollments") == "1"
     wait_for_focused(screen, "Back")
@@ -529,7 +538,7 @@ def test_community_offers_to_try_again(screen, stand_in):
     wait_for_focused(screen, "Try again")
     fake_community(screen, "c.failEnrollment = ''; c.expiresIn = 2")
     screen.controls.push()
-    screen.wait_for_text("Code expires in", timeout_s=5)
+    screen.wait_for_text("Expires in:", timeout_s=5)
     screen.wait_for_text("Secure code expired", timeout_s=5)
     wait_for_focused(screen, "Try again")
     screen.controls.right()
