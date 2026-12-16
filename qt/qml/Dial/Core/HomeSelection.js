@@ -67,3 +67,48 @@ function createDialProfileHover(option, profiles, pourOverProfileCount, type) {
     const id = profile ? profile.id : undefined
     return id ? { id: id, from: "dial", type: type } : null
 }
+
+// Split a multi-word title into two balanced lines with similar character counts so
+// wrapped titles avoid single-word widows and keep a narrower top line inside the round bezel.
+function balanceTitleTwoLines(text, maxLineChars) {
+    const words = String(text || "").trim().split(/\s+/).filter(w => w.length > 0)
+    if (words.length <= 1) return words.join(" ")
+    const normalized = words.join(" ")
+    if (normalized.length <= maxLineChars) return normalized
+    let bestSplit = -1
+    let bestScore = Infinity
+    for (let i = 1; i < words.length; i += 1) {
+        const line1 = words.slice(0, i).join(" ")
+        const line2 = words.slice(i).join(" ")
+        const maxLen = Math.max(line1.length, line2.length)
+        const overflow = Math.max(0, maxLen - maxLineChars)
+        const diff = Math.abs(line1.length - line2.length)
+        const score = overflow * 1000 + diff + (line1.length > line2.length ? 0.5 : 0)
+        if (score < bestScore) {
+            bestScore = score
+            bestSplit = i
+        }
+    }
+    if (bestSplit === -1) return normalized
+    return words.slice(0, bestSplit).join(" ") + "\n" + words.slice(bestSplit).join(" ")
+}
+
+// Pick typography and balanced line breaks for a ProfileHome card title so it fits cleanly
+// inside the 67 px gap between the CATALOG pill (y=60..84) and the card (y=151).
+function formatHomeCardTitle(rawName) {
+    const trimmed = String(rawName || "").trim()
+    const full = trimmed.length > 70 ? trimmed.substring(0, 70) + "..." : trimmed
+    if (full.length <= 15) {
+        return { text: full, fontSize: 30, lineHeight: 1.1 }
+    }
+    if (full.length <= 21) {
+        return { text: full, fontSize: 23, lineHeight: 1.04 }
+    }
+    if (full.length <= 36) {
+        return { text: balanceTitleTwoLines(full, 20), fontSize: 22, lineHeight: 1.04 }
+    }
+    if (full.length <= 46) {
+        return { text: balanceTitleTwoLines(full, 24), fontSize: 20, lineHeight: 1.04 }
+    }
+    return { text: full, fontSize: 17, lineHeight: 1.02 }
+}
