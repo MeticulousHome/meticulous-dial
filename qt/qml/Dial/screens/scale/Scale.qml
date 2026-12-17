@@ -33,7 +33,7 @@ Item {
     property string status: "closed_cold"
     property string size: ""
 
-    readonly property var noScalePopUpScreens: ["calibrateScale", "freePour", "guidedPourOver", "freePourHistory"]
+    readonly property var noScalePopUpScreens: ["calibrateScale", "freePour", "guidedPourOver", "freePourHistory", "pourOverSetupEditor"]
     readonly property int coolDownTimeMS: 1 * 60 * 1000
     readonly property int tareHoldThreshold: 250
     readonly property int largeScalePressThreshold: 700
@@ -176,7 +176,8 @@ Item {
         enabled: !(Stats.extracting
                    || Nav.bubbleInterceptsGesture
                    || scale.noScalePopUpScreens.indexOf(Nav.screen) < 0
-                   || PourOverSession.v2ScreenActive)
+                   || PourOverSession.v2ScreenActive
+                   || Nav.screen === "pourOverSetupEditor")
         onTareDown: scale.tare()
     }
 
