@@ -13,12 +13,16 @@ Item {
 
     readonly property var settings: BackendSettings.data
     readonly property bool tareSupported: !!(Device.info && Device.info.tare_behavior_supported)
+    readonly property bool tempControlsSupported: !!(Device.info && Device.info.temperature_controls_supported)
 
     readonly property var initialSettings: [
         { key: "auto_start_shot", label: "Start" },
         { key: "auto_purge_after_shot", label: "Purge" },
         { key: "shot_volume", label: "Retraction distance" },
         { key: "tare_behavior", label: "Auto Tare" },
+        { key: "heating_aggression", label: "Heating speed" },
+        { key: "temperature_scale", label: "Temperature mode" },
+        { key: "boiling_temperature", label: "Boiling point" },
         { key: "heat_timeout_after_shot", label: "Pre/Post-heat" },
         { key: "back", label: "Back" }
     ]
@@ -29,6 +33,16 @@ Item {
         case "auto_purge_after_shot": return s.auto_purge_after_shot ? "Automatic" : "On button press"
         case "shot_volume": return Retraction.retractionMmToVolumeMl(s.partial_retraction) + " mL"
         case "tare_behavior": return s.tare_behavior === "before_retraction" ? "Before retraction" : "After retraction"
+        case "heating_aggression":
+            if (s.heating_aggression === "gentle") return "Gentle"
+            if (s.heating_aggression === "fast") return "Fast"
+            return "Turbo"
+        case "temperature_scale": return s.temperature_scale === "precise" ? "Precise" : "Classic"
+        case "boiling_temperature": {
+            const tb = typeof s.boiling_temperature === "number" && isFinite(s.boiling_temperature)
+                ? s.boiling_temperature : 100.0
+            return tb.toFixed(1) + " °C"
+        }
         case "heat_timeout_after_shot": return s.heating_timeout + " min"
         }
         return null
@@ -39,6 +53,10 @@ Item {
         if (!s) return initialSettings
         return initialSettings.map(item => {
             if (item.key === "tare_behavior" && !tareSupported) return { key: item.key, label: item.label + ": Unavailable" }
+            if ((item.key === "heating_aggression" || item.key === "temperature_scale" || item.key === "boiling_temperature")
+                && !tempControlsSupported) {
+                return { key: item.key, label: item.label + ": Unavailable" }
+            }
             const v = valueOf(item.key, s)
             return { key: item.key, label: v === null ? item.label : item.label + ": " + v }
         })
@@ -72,6 +90,13 @@ Item {
             case "tare_behavior":
                 if (!screen.tareSupported) break
                 Nav.setScreen("tare_behavior")
+                Nav.closeBubble()
+                break
+            case "heating_aggression":
+            case "temperature_scale":
+            case "boiling_temperature":
+                if (!screen.tempControlsSupported) break
+                Nav.setScreen(item.key)
                 Nav.closeBubble()
                 break
             case "back":

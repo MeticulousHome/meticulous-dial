@@ -260,7 +260,14 @@ Item {
 
     // ---- footer: ModularFooter (top 250, padding 10, centered column, gap 13), keyed on
     // heatingFinished-waterStatus with the same 300 ms fade out / in.
-    readonly property var estimate: Logic.preheatTimeLeft(waterStatus, temperatureTargetStatus, temperatureTarget, temperature)
+    readonly property var estimate: Logic.preheatTimeLeft(
+        waterStatus,
+        temperatureTargetStatus,
+        temperatureTarget,
+        temperature,
+        Stats.sensorData.heating_eta_s,
+        Stats.sensorData.heating_eta_conf
+    )
     Item {
         id: footer
         x: 20
