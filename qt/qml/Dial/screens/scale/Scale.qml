@@ -33,7 +33,7 @@ Item {
     property string status: "closed_cold"
     property string size: ""
 
-    readonly property var noScalePopUpScreens: ["calibrateScale", "freePour", "guidedPourOver", "freePourHistory"]
+    readonly property var noScalePopUpScreens: ["calibrateScale", "freePour", "guidedPourOver", "freePourHistory", "pourOverSetupEditor"]
     readonly property int coolDownTimeMS: 1 * 60 * 1000
     readonly property int tareHoldThreshold: 250
     readonly property int largeScalePressThreshold: 700
@@ -170,9 +170,14 @@ Item {
         onDoubleTare: scale.closeScale()
         onContext: scale.closeScale()
     }
-    // On the screens without the overlay a tare press tares right away.
+    // On the screens without the overlay a tare press tares right away — except Pour Over V2,
+    // which owns the Tare button via atomic software baselines (preventing hardware-tare races).
     GestureHandler {
-        enabled: !(Stats.extracting || Nav.bubbleInterceptsGesture || scale.noScalePopUpScreens.indexOf(Nav.screen) < 0)
+        enabled: !(Stats.extracting
+                   || Nav.bubbleInterceptsGesture
+                   || scale.noScalePopUpScreens.indexOf(Nav.screen) < 0
+                   || PourOverSession.v2ScreenActive
+                   || Nav.screen === "pourOverSetupEditor")
         onTareDown: scale.tare()
     }
 

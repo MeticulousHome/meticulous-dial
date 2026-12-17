@@ -36,7 +36,7 @@ QtObject {
         "selectWifi", "connectWifiViaApp", "bug-report", "enterWifiPassword", "quick-settings",
         "heat_timeout_after_shot", "snake", "advancedSettings", "manufacturingSettings", "pressetProfileImage",
         "deviceInfo", "updateChannel", "idleScreenSettings", "manualSetup", "shot_history", "freePour",
-        "guidedPourOver", "freePourHistory", "idle", "brewSettings", "experimentalSettings", "scrollDirections",
+        "guidedPourOver", "freePourHistory", "pourOverSetup", "pourOverSetupEditor", "idle", "brewSettings", "experimentalSettings", "scrollDirections",
         "brewComplete", "factoryReset", "helpUsImprove", "reportContactEmail", "shotDataSharingPrompt",
         "displayAlignment", "unlock", "screenBrightness"
     ]
@@ -102,6 +102,8 @@ QtObject {
         freePour: { url: s("freepour/FreePourScreen.qml"), bottomStatusHidden: true, parent: "profileHome" },
         guidedPourOver: { url: s("freepour/GuidedPourOverScreen.qml"), bottomStatusHidden: true, parent: "profileHome" },
         freePourHistory: { url: s("freepour/FreePourHistoryScreen.qml"), bottomStatusHidden: true, parent: "profileHome" },
+        pourOverSetup: { url: s("freepour/PourOverSetup.qml"), bottomStatusHidden: true },
+        pourOverSetupEditor: { url: s("freepour/PourOverSetupEditorScreen.qml"), bottomStatusHidden: true, ignoreAsPrevious: true },
         idle: { url: s("idle/IdleScreen.qml"), bottomStatusHidden: true, ignoreAsPrevious: true },
         brewSettings: { url: s("settings/BrewSettings.qml"), bottomStatusHidden: true },
         experimentalSettings: { url: s("settings/ExperimentalSettings.qml"), bottomStatusHidden: true },
