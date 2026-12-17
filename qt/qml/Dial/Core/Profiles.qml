@@ -283,11 +283,17 @@ QtObject {
             }
             return
         }
+        const isBrewingScreen = Stats.extracting
+            || Nav.screen === "heating"
+            || Nav.screen === "barometer"
+            || Nav.screen === "brewComplete"
         switch (event.change) {
         case "update":
         case "create":
-            if (index !== -1) localProfileIndex = index
-            else _profileIdToFind = profileId
+            if (!isBrewingScreen) {
+                if (index !== -1) localProfileIndex = index
+                else _profileIdToFind = profileId
+            }
             break
         case "delete":
             if (index !== -1 && index < localProfileIndex) localProfileIndex = Math.max(localProfileIndex - 1, 0)
