@@ -6,6 +6,7 @@ pragma Singleton
 import QtQuick
 import Dial.Native
 import "HomeSelection.js" as HomeSelection
+import "DefaultProfilesLogic.js" as DefaultProfilesLogic
 
 QtObject {
     id: ctx
@@ -39,8 +40,7 @@ QtObject {
     property string _mergedJson: "[]"
 
     // The template of a new profile (useSimpleProfile): the backend-owned "simple" default.
-    readonly property var simpleProfile: defaultProfiles && defaultProfiles["default"] && defaultProfiles["default"].length
-                                         ? defaultProfiles["default"][0] : null
+    readonly property var simpleProfile: DefaultProfilesLogic.findSimpleProfile(defaultProfiles)
 
     Component.onCompleted: {
         refetch()
@@ -236,11 +236,17 @@ QtObject {
         }
         const profileId = event.profile_id || ""
         const index = mergedProfiles.findIndex(p => p.id === profileId)
+        const isBrewingScreen = Stats.extracting
+            || Nav.screen === "heating"
+            || Nav.screen === "barometer"
+            || Nav.screen === "brewComplete"
         switch (event.change) {
         case "update":
         case "create":
-            if (index !== -1) localProfileIndex = index
-            else _profileIdToFind = profileId
+            if (!isBrewingScreen) {
+                if (index !== -1) localProfileIndex = index
+                else _profileIdToFind = profileId
+            }
             break
         case "delete":
             if (index !== -1 && index < localProfileIndex) localProfileIndex = Math.max(localProfileIndex - 1, 0)
@@ -302,12 +308,7 @@ QtObject {
         })
     }
     function newProfileFromTemplate(template) {
-        const display = Object.assign({}, template.display || {})
-        display.image = (template.display && template.display.image) || ""
-        return Object.assign({}, template, {
-            id: uuid(), name: newProfileName, previous_authors: [],
-            variables: template.variables || [], display: display
-        })
+        return DefaultProfilesLogic.newProfileFromTemplate(template, newProfileName, uuid())
     }
     function addVariablesToSettings(variables, nextId) {
         if (!variables || !variables.length) return []

@@ -44,5 +44,8 @@
   "qt/tests/js/deviceInfo.test.mts": {
     "../../qml/Dial/Core/DeviceInfo": "Core/DeviceInfo.js"
   },
+  "qt/tests/js/defaultProfilesPicker.test.mts": {
+    "../../qml/Dial/Core/DefaultProfilesLogic": "Core/DefaultProfilesLogic.js"
+  },
   "qt/tests/js/bubbleLoop.test.mjs": {}
 }
