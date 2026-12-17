@@ -30,11 +30,9 @@ Item {
     readonly property var pourOverProfileContextSettings: freePourContextSettings.concat([
         { key: "delete_pour_over_profile", label: "Delete profile", longpress: true, hasSeparator: true }
     ])
+    readonly property var pourOverSetupSetting: ({ key: "pour_over_setup", label: "Pour Over Setup", hasSeparator: true })
     readonly property var freePourV2SetupSettings: [
-        { key: "po_brewer", label: "Brewer" },
-        { key: "po_server", label: "Server" },
-        { key: "po_temperature", label: "Water Temp" },
-        { key: "po_highlight", label: "Highlight", hasSeparator: true }
+        { key: "pour_over_setup", label: "Pour Over Setup", hasSeparator: true }
     ]
     readonly property var freePourInProgressSettings: [
         { key: "resume_free_pour", label: "Resume Pour Over" },
@@ -112,11 +110,15 @@ Item {
             const requiresPourOverProfileContext = currentScreen === "profileHome" && Profiles.homeMode === "pour_over_profile"
             const context = Profiles.localProfile && Profiles.localProfile.temporary
                             ? profileContextSettings.filter(c => c.key !== "delete") : profileContextSettings
+            const isPourOverHome = requiresFreePourContext || requiresPourOverProfileContext
+            const baseDefaults = isPourOverHome
+                ? defaultSettings.map(item => item.key === "brew_config" ? pourOverSetupSetting : item)
+                : defaultSettings
             settings = [].concat(requiresProfileContext ? context : [],
                                  requiresFreePourContext ? freePourContextSettings : [],
                                  requiresPourOverProfileContext ? pourOverProfileContextSettings : [],
                                  backAvailable ? [prevScreenSetting] : [],
-                                 defaultSettings)
+                                 baseDefaults)
         }
         }
     }
@@ -280,21 +282,8 @@ Item {
                 // Keep the chart blocked until the bubble has closed so this press cannot click through.
                 quick.close(true)
                 break
-            case "po_brewer":
-                quick.close(true)
-                PourOverSession.requestSetupEditor("brewer")
-                break
-            case "po_server":
-                quick.close(true)
-                PourOverSession.requestSetupEditor("server")
-                break
-            case "po_temperature":
-                quick.close(true)
-                PourOverSession.requestSetupEditor("temperature")
-                break
-            case "po_highlight":
-                quick.close(true)
-                PourOverSession.requestSetupEditor("highlight")
+            case "pour_over_setup":
+                Nav.openBubble("pourOverSetup")
                 break
             case "resume_free_pour":
                 console.log("[free-pour] context_closed", JSON.stringify({ action: "resume" }))

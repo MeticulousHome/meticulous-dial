@@ -16,6 +16,8 @@ Rectangle {
     property int menuIndex: 0
     property string editingKey: ""        // "" | "brewer" | "weigh_brewer_base" | "weigh_brewer_dry" | "server" | "temperature" | "highlight"
     property bool singleEditorMode: false
+    property bool awaitingPressDown: false
+    property bool returnToBubbleOnClose: false
     property int draftTempC: 93
     property int draftBrewerIdx: 0
     property int draftVesselIdx: 0
@@ -58,7 +60,7 @@ Rectangle {
             const chosen = brewers[draftBrewerIdx]
             if (chosen) {
                 pendingBrewer = chosen
-                weighBaseG = session ? Number(session.weightG || 0) : 0
+                weighBaseG = currentScaleWeightG
                 editingKey = "weigh_brewer_base"
             }
             return
@@ -72,27 +74,41 @@ Rectangle {
 
     readonly property var brewers: (equipment && Array.isArray(equipment.brewers)) ? equipment.brewers : []
     readonly property var vessels: (equipment && Array.isArray(equipment.vessels)) ? equipment.vessels : []
+    readonly property real currentScaleWeightG: session
+        ? Number(session.weightG || 0)
+        : Number(Stats.sensors && Stats.sensors.w !== undefined ? Stats.sensors.w : 0)
 
-    function open(initialKey) {
+    function open(initialKey, fromBubblePress) {
         const key = (typeof initialKey === "string") ? initialKey : ""
         singleEditorMode = key.length > 0
+        awaitingPressDown = !!fromBubblePress
+        returnToBubbleOnClose = !!fromBubblePress
         editingKey = key
         menuIndex = 0
-        draftTempC = session && Number(session.temperatureC) > 0 ? Math.round(session.temperatureC) : 93
-        if (session && session.brewerId && brewers.length > 0) {
-            const bi = brewers.findIndex(b => b && b.id === session.brewerId)
+        draftTempC = session && Number(session.temperatureC) > 0
+            ? Math.round(session.temperatureC)
+            : (PourOverSession.defaultTemperatureC > 0 ? Math.round(PourOverSession.defaultTemperatureC) : 93)
+        const curBrewerId = (session && session.brewerId) ? session.brewerId : PourOverSession.defaultBrewerId
+        if (curBrewerId && brewers.length > 0) {
+            const bi = brewers.findIndex(b => b && b.id === curBrewerId)
             draftBrewerIdx = bi >= 0 ? bi : 0
         } else {
             draftBrewerIdx = 0
         }
-        if (session && session.vesselId && vessels.length > 0) {
-            const vi = vessels.findIndex(v => v && v.id === session.vesselId)
+        const curVesselId = (session && session.vesselId) ? session.vesselId : null
+        const curVesselName = (session && session.vesselName) ? session.vesselName : PourOverSession.defaultVesselName
+        if (vessels.length > 0 && (curVesselId || curVesselName)) {
+            const vi = vessels.findIndex(v => v && ((curVesselId && v.id === curVesselId) || (curVesselName && v.name === curVesselName)))
             draftVesselIdx = vi >= 0 ? vi : 0
         } else {
             draftVesselIdx = 0
         }
         const hi = Geo.HIGHLIGHT_COLORS.findIndex(c => c.id === highlightColorId)
         draftHighlightIdx = hi >= 0 ? hi : 0
+    }
+
+    function handlePressDown() {
+        awaitingPressDown = false
     }
 
     function handleTurn(direction) {
@@ -123,6 +139,11 @@ Rectangle {
     }
 
     function handleClick() {
+        if (awaitingPressDown) {
+            // Swallow the trailing ENCODER_PUSH emitted after a QuickSettings/PourOverSetup pressDown.
+            awaitingPressDown = false
+            return
+        }
         if (editingKey === "") {
             const item = Geo.SETUP_MENU_ITEMS[menuIndex]
             if (!item || item.key === "done") {
@@ -160,7 +181,7 @@ Rectangle {
                 if (w <= 0) {
                     // Uncalibrated catalog dripper -> open 2-reading dry weigh card!
                     pendingBrewer = chosen
-                    weighBaseG = session ? Number(session.weightG || 0) : 0
+                    weighBaseG = currentScaleWeightG
                     editingKey = "weigh_brewer_base"
                     return
                 }
@@ -174,12 +195,12 @@ Rectangle {
             return
         }
         if (editingKey === "weigh_brewer_base") {
-            weighBaseG = session ? Number(session.weightG || 0) : 0
+            weighBaseG = currentScaleWeightG
             editingKey = "weigh_brewer_dry"
             return
         }
         if (editingKey === "weigh_brewer_dry") {
-            const liveW = session ? Number(session.weightG || 0) : 0
+            const liveW = currentScaleWeightG
             const deltaG = Geo.roundTenth(Math.max(0, liveW - weighBaseG))
             if (!pendingBrewer || deltaG < 10) {
                 // Keep waiting until the dry dripper is placed on the scale (>= 10g).
@@ -486,14 +507,14 @@ Rectangle {
                     return v ? v.name : "Auto-detected"
                 }
                 if (overlay.editingKey === "weigh_brewer_base") {
-                    return Math.max(0, Number(overlay.session ? overlay.session.weightG : 0)).toFixed(1) + "g"
+                    return Math.max(0, overlay.currentScaleWeightG).toFixed(1) + "g"
                 }
-                const delta = Math.max(0, Number(overlay.session ? overlay.session.weightG : 0) - overlay.weighBaseG)
+                const delta = Math.max(0, overlay.currentScaleWeightG - overlay.weighBaseG)
                 return "+" + delta.toFixed(1) + "g"
             }
             color: {
                 if (overlay.editingKey === "weigh_brewer_dry") {
-                    const delta = Math.max(0, Number(overlay.session ? overlay.session.weightG : 0) - overlay.weighBaseG)
+                    const delta = Math.max(0, overlay.currentScaleWeightG - overlay.weighBaseG)
                     return delta >= 10 ? Geo.WEIGHT_ORANGE : "#ffffff"
                 }
                 if (overlay.editingKey === "weigh_brewer_base") return Geo.WEIGHT_ORANGE
@@ -538,7 +559,7 @@ Rectangle {
             radius: 23
             color: {
                 if (overlay.editingKey === "weigh_brewer_dry") {
-                    const delta = Math.max(0, Number(overlay.session ? overlay.session.weightG : 0) - overlay.weighBaseG)
+                    const delta = Math.max(0, overlay.currentScaleWeightG - overlay.weighBaseG)
                     return delta >= 10 ? overlay.activeHighlight.color : "#243038"
                 }
                 return overlay.activeHighlight.color
@@ -548,14 +569,14 @@ Rectangle {
                 anchors.centerIn: parent
                 text: {
                     if (overlay.editingKey === "weigh_brewer_base") return "PRESS DIAL · ZERO SCALE"
-                    const delta = Math.max(0, Number(overlay.session ? overlay.session.weightG : 0) - overlay.weighBaseG)
+                    const delta = Math.max(0, overlay.currentScaleWeightG - overlay.weighBaseG)
                     return delta >= 10
                         ? ("PRESS DIAL · SAVE " + Math.round(delta) + "g")
                         : "PLACE BREWER ON SCALE"
                 }
                 color: {
                     if (overlay.editingKey === "weigh_brewer_dry") {
-                        const delta = Math.max(0, Number(overlay.session ? overlay.session.weightG : 0) - overlay.weighBaseG)
+                        const delta = Math.max(0, overlay.currentScaleWeightG - overlay.weighBaseG)
                         return delta >= 10 ? overlay.activeHighlight.onColor : "#cbd5e1"
                     }
                     return overlay.activeHighlight.onColor

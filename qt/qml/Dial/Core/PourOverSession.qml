@@ -9,7 +9,21 @@ QtObject {
     id: store
 
     readonly property string highlightColorStorageKey: "pourOver.highlightColor"
+    readonly property string defaultBrewerIdKey: "pourOver.defaultBrewerId"
+    readonly property string defaultBrewerLabelKey: "pourOver.defaultBrewerLabel"
+    readonly property string defaultBrewerWeightKey: "pourOver.defaultBrewerWeightG"
+    readonly property string defaultVesselNameKey: "pourOver.defaultVesselName"
+    readonly property string defaultServerWeightKey: "pourOver.defaultServerWeightG"
+    readonly property string defaultTempKey: "pourOver.defaultTemperatureC"
+
     property string highlightColorId: "blue"
+    property string defaultBrewerId: ""
+    property string defaultBrewerLabel: ""
+    property real defaultBrewerWeightG: 0
+    property string defaultVesselName: ""
+    property real defaultServerWeightG: 0
+    property real defaultTemperatureC: 0
+    property string pendingEditorKey: ""
 
     property var state: null
     property var equipment: ({ brewers: [], vessels: [], defaultBrewerId: null })
@@ -32,6 +46,56 @@ QtObject {
         const saved = Native.storageGet(highlightColorStorageKey, "blue")
         if (typeof saved === "string" && saved.length > 0) {
             highlightColorId = saved
+        }
+        const savedBrewerId = Native.storageGet(defaultBrewerIdKey, "")
+        if (typeof savedBrewerId === "string") defaultBrewerId = savedBrewerId
+        const savedBrewerLabel = Native.storageGet(defaultBrewerLabelKey, "")
+        if (typeof savedBrewerLabel === "string") defaultBrewerLabel = savedBrewerLabel
+        const savedBrewerWeight = Number(Native.storageGet(defaultBrewerWeightKey, "0"))
+        if (isFinite(savedBrewerWeight) && savedBrewerWeight > 0) defaultBrewerWeightG = savedBrewerWeight
+        const savedVesselName = Native.storageGet(defaultVesselNameKey, "")
+        if (typeof savedVesselName === "string") defaultVesselName = savedVesselName
+        const savedServerWeight = Number(Native.storageGet(defaultServerWeightKey, "0"))
+        if (isFinite(savedServerWeight) && savedServerWeight > 0) defaultServerWeightG = savedServerWeight
+        const savedTemp = Number(Native.storageGet(defaultTempKey, "0"))
+        if (isFinite(savedTemp) && savedTemp > 0) defaultTemperatureC = savedTemp
+    }
+
+    function saveDefaults(payload) {
+        if (!payload || typeof payload !== "object") return
+        if (payload.brewerId !== undefined) {
+            const bid = payload.brewerId ? String(payload.brewerId) : ""
+            defaultBrewerId = bid
+            Native.storageSet(defaultBrewerIdKey, bid)
+        }
+        if (payload.brewerLabel !== undefined) {
+            const bl = payload.brewerLabel ? String(payload.brewerLabel) : ""
+            defaultBrewerLabel = bl
+            Native.storageSet(defaultBrewerLabelKey, bl)
+        }
+        if (payload.brewerWeightG !== undefined) {
+            const bw = Number(payload.brewerWeightG)
+            const cleanBw = (isFinite(bw) && bw > 0) ? bw : 0
+            defaultBrewerWeightG = cleanBw
+            Native.storageSet(defaultBrewerWeightKey, String(cleanBw))
+        }
+        if (payload.vesselName !== undefined) {
+            const vn = payload.vesselName ? String(payload.vesselName) : ""
+            defaultVesselName = vn
+            Native.storageSet(defaultVesselNameKey, vn)
+        }
+        if (payload.serverWeightG !== undefined) {
+            const sw = Number(payload.serverWeightG)
+            const cleanSw = (isFinite(sw) && sw > 0) ? sw : 0
+            defaultServerWeightG = cleanSw
+            Native.storageSet(defaultServerWeightKey, String(cleanSw))
+        }
+        if (payload.temperatureC !== undefined) {
+            const tc = Number(payload.temperatureC)
+            if (isFinite(tc) && tc > 0) {
+                defaultTemperatureC = Math.round(tc)
+                Native.storageSet(defaultTempKey, String(defaultTemperatureC))
+            }
         }
     }
 

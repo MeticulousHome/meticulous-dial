@@ -151,13 +151,19 @@ Item {
         target: PourOverSession
         function onSetupEditorRequested(editorKey) {
             if (v2.stage !== "waiting_for_rig" && v2.stage !== "weigh_coffee") return
-            setupOverlay.open(editorKey)
+            setupOverlay.open(editorKey, true)
             v2.setupMenuOpen = true
         }
     }
 
     GestureHandler {
         enabled: !v2.transitioning && !Nav.bubbleInterceptsGesture
+
+        onPressDown: {
+            if (v2.setupMenuOpen) {
+                setupOverlay.handlePressDown()
+            }
+        }
 
         onTurnLeft: {
             if (v2.setupMenuOpen) {
@@ -729,16 +735,32 @@ Item {
         }
     }
 
-    // ---- Brew Settings rotary overlay (opened by Context button or Hold Dial)
+    // ---- Brew Settings rotary overlay (opened by Pour Over Setup submenu or Hold Dial)
     SetupMenuOverlay {
         id: setupOverlay
         visible: v2.setupMenuOpen
         session: v2.session
         equipment: PourOverSession.equipment
         highlightColorId: PourOverSession.highlightColorId
-        onCloseRequested: v2.setupMenuOpen = false
+        onCloseRequested: {
+            const reopenBubble = setupOverlay.returnToBubbleOnClose
+            setupOverlay.returnToBubbleOnClose = false
+            v2.setupMenuOpen = false
+            if (reopenBubble) {
+                Nav.openBubble("pourOverSetup")
+            }
+        }
         onAbortRequested: v2.handleAbort()
-        onApplyUpdate: payload => PourOverSession.update(payload)
+        onApplyUpdate: payload => {
+            PourOverSession.update(payload)
+            PourOverSession.saveDefaults(v2.isGuided ? {
+                brewerId: payload.brewerId,
+                brewerLabel: payload.brewerLabel,
+                brewerWeightG: payload.brewerWeightG,
+                vesselName: payload.vesselName,
+                serverWeightG: payload.serverWeightG
+            } : payload)
+        }
         onSelectHighlightColor: colorId => PourOverSession.setHighlightColor(colorId)
     }
 }

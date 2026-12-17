@@ -149,10 +149,26 @@ Item {
                     mode: profile ? "profile" : "free_pour",
                     profileId: profile ? profile.id : null,
                     doseG: profile ? profile.doseG : 15,
-                    temperatureC: profile ? profile.temperatureC : Defaults.DEFAULT_FREE_POUR_TEMPERATURE_C
+                    temperatureC: profile
+                        ? profile.temperatureC
+                        : (PourOverSession.defaultTemperatureC > 0
+                            ? PourOverSession.defaultTemperatureC
+                            : Defaults.DEFAULT_FREE_POUR_TEMPERATURE_C)
+                }
+                if (PourOverSession.defaultBrewerId) {
+                    startPayload.brewerId = PourOverSession.defaultBrewerId
+                    if (PourOverSession.defaultBrewerWeightG > 0) {
+                        startPayload.brewerWeightG = PourOverSession.defaultBrewerWeightG
+                    }
                 }
                 PourOverSession.refreshEquipment()
                 PourOverSession.start(startPayload).then(() => {
+                    if (PourOverSession.defaultVesselName || PourOverSession.defaultServerWeightG > 0) {
+                        const serverPatch = {}
+                        if (PourOverSession.defaultVesselName) serverPatch.vesselName = PourOverSession.defaultVesselName
+                        if (PourOverSession.defaultServerWeightG > 0) serverPatch.serverWeightG = PourOverSession.defaultServerWeightG
+                        PourOverSession.update(serverPatch)
+                    }
                     if (screen.testScale === null) screen.v2Mode = true
                 }).catch(err => {
                     if (RingGeo.shouldFallbackToLegacy(err)) {
