@@ -35,7 +35,11 @@ Item {
     property bool manualGraphReleased: false
     property bool wasManualBrew: false
 
-    readonly property var graphProfile: wasManualBrew || ManualMode.isManualProfile ? ManualMode.activeProfile : Profiles.localProfile
+    // Prefer the profile actually loaded/brewed (`Profiles.lastProfile.profile`) over the Home carousel
+    // selection (`Profiles.localProfile`), which can drift if profiles are created/deleted mid-brew.
+    readonly property var graphProfile: wasManualBrew || ManualMode.isManualProfile
+                                        ? ManualMode.activeProfile
+                                        : ((Profiles.lastProfile && Profiles.lastProfile.profile) || Profiles.localProfile)
     readonly property string stateLabel: statsName === "click to purge" ? "Push to purge" : statsName === "remove cup" ? "Remove cup" : ""
 
     // Test probes
