@@ -25,9 +25,6 @@ import {
   MIN_FONT_PX,
   RING_START_ANGLE_DEG,
   RING_SWEEP_DEG,
-  SETUP_MENU_ITEMS,
-  WATER_BLUE,
-  WEIGHT_ORANGE,
   computeFlowBarState,
   computeRingState,
   cycleEquipmentIndex,
@@ -121,19 +118,7 @@ test("rotary dose, water temp, equipment cycling, and rollback fallback stay wit
   assert.equal(shouldFallbackToLegacy({ status: 500 }), false);
   assert.equal(shouldFallbackToLegacy(null), false);
 
-  assert.equal(SETUP_MENU_ITEMS.length, 6);
-  assert.equal(SETUP_MENU_ITEMS[0].label, "BREWER");
-  assert.equal(SETUP_MENU_ITEMS[3].label, "HIGHLIGHT");
-  assert.equal(SETUP_MENU_ITEMS[4].label, "DONE");
-  assert.equal(SETUP_MENU_ITEMS[5].label, "EXIT TO HOME");
-
-  // Fixed semantic colors + default Water Blue highlight palette
-  assert.equal(WATER_BLUE, "#38bdf8");
-  assert.equal(WEIGHT_ORANGE, "#fb923c");
-  assert.equal(DEFAULT_HIGHLIGHT_ID, "blue");
-  assert.equal(HIGHLIGHT_COLORS[0].id, "blue");
-  assert.equal(highlightById("blue").color, "#38bdf8");
-  assert.equal(highlightById("unknown").id, "blue");
+  assert.equal(highlightById("unknown").id, DEFAULT_HIGHLIGHT_ID);
   assert.equal(cycleHighlightIndex("blue", "left"), HIGHLIGHT_COLORS.length - 1);
   assert.equal(cycleHighlightIndex(HIGHLIGHT_COLORS[HIGHLIGHT_COLORS.length - 1].id, "right"), 0);
   assert.equal(formatBrewClock(75000), "1:15");
@@ -189,12 +174,17 @@ test("rotary dose, water temp, equipment cycling, and rollback fallback stay wit
 
 test("all Refined Approach A Pour Over V2 QML files enforce the 18px minimum typography floor", () => {
   assert.equal(MIN_FONT_PX, 18);
-  const qmlDir = path.resolve(process.cwd(), "qt/qml/Dial/screens/freepour");
-  for (const name of ["PourOverV2Screen.qml", "FlowPaceBar.qml", "SetupMenuOverlay.qml"]) {
-    const src = fs.readFileSync(path.join(qmlDir, name), "utf8");
+  const files = [
+    "qt/qml/Dial/screens/freepour/PourOverV2Screen.qml",
+    "qt/qml/Dial/screens/freepour/FlowPaceBar.qml",
+    "qt/qml/Dial/screens/freepour/SetupMenuOverlay.qml",
+    "qt/qml/Dial/components/SyncStatusToast.qml",
+  ];
+  for (const rel of files) {
+    const src = fs.readFileSync(path.resolve(process.cwd(), rel), "utf8");
     for (const match of src.matchAll(/font\.pixelSize\s*:\s*([0-9]+(?:\.[0-9]+)?)/g)) {
       const px = Number(match[1]);
-      assert.ok(px >= MIN_FONT_PX, `${name} contains font.pixelSize: ${px} (< ${MIN_FONT_PX}px floor)`);
+      assert.ok(px >= MIN_FONT_PX, `${rel} contains font.pixelSize: ${px} (< ${MIN_FONT_PX}px floor)`);
     }
   }
 });

@@ -145,7 +145,7 @@ function computeRingState(session) {
     return {
         progressFraction: progressFraction,
         notches: notches,
-        ratioLabel: ratio > 0.05 ? ("1:" + (ratio >= 10 ? ratio.toFixed(1) : ratio.toFixed(1))) : ("1:0"),
+        ratioLabel: ratio > 0.05 ? ("1:" + ratio.toFixed(1)) : ("1:0"),
         isGuided: false
     }
 }
@@ -256,9 +256,6 @@ function stageHeadline(session) {
     }
     if (stage === "drawdown") return "DRAWDOWN"
     if (stage === "paused") return "BREWING PAUSED"
-    if (stage === "finish_requested") return "BREWING PAUSED"
-    if (stage === "measuring") return "SAVING BREW"
-    if (stage === "replace_server") return "BREWING PAUSED"
     if (stage === "result") return "BREW SAVED"
     return isGuided ? String(session.profileName || "POUR OVER").toUpperCase() : "FREE POUR"
 }

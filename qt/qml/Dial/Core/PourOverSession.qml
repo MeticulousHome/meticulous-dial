@@ -14,6 +14,7 @@ QtObject {
     property var state: null
     property var equipment: ({ brewers: [], vessels: [], defaultBrewerId: null })
     property bool backendSupported: true
+    property bool v2ScreenActive: false
     property bool busy: false
     property string lastError: ""
 
@@ -21,6 +22,11 @@ QtObject {
     readonly property string stage: state && state.stage ? String(state.stage) : "idle"
 
     signal sessionUpdated(var liveState)
+    signal setupEditorRequested(string editorKey)
+
+    function requestSetupEditor(editorKey) {
+        setupEditorRequested(editorKey || "")
+    }
 
     Component.onCompleted: {
         const saved = Native.storageGet(highlightColorStorageKey, "blue")

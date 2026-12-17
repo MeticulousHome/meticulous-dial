@@ -1,5 +1,5 @@
-// 4-card rotary Press Setup picker (Brewer · Server · Water Temp · Weigh Coffee + Back)
-// Opened from the 0-click Ready screen when the user presses the dial.
+// Brew Setup editors (Brewer · Server · Water Temp · Highlight) + optional 6-row menu.
+// Opened via Quick Settings (Context button) or a long dial press during setup.
 // Every label and value enforces the >= 18px readability floor on the 480x480 OLED.
 import QtQuick
 import Dial
@@ -15,6 +15,7 @@ Rectangle {
     property string highlightColorId: Geo.DEFAULT_HIGHLIGHT_ID
     property int menuIndex: 0
     property string editingKey: ""        // "" | "brewer" | "weigh_brewer_base" | "weigh_brewer_dry" | "server" | "temperature" | "highlight"
+    property bool singleEditorMode: false
     property int draftTempC: 93
     property int draftBrewerIdx: 0
     property int draftVesselIdx: 0
@@ -31,7 +32,16 @@ Rectangle {
     signal applyUpdate(var payload)
     signal selectHighlightColor(string colorId)
 
-    function handleContext() {
+    function finishEditor() {
+        editingKey = ""
+        pendingBrewer = null
+        if (singleEditorMode) {
+            singleEditorMode = false
+            closeRequested()
+        }
+    }
+
+    function handleTare() {
         if (editingKey === "weigh_brewer_base" || editingKey === "weigh_brewer_dry") {
             // Skip dry weighing and select brewer without weight
             if (pendingBrewer) {
@@ -41,18 +51,9 @@ Rectangle {
                     brewerWeightG: 0
                 })
             }
-            editingKey = ""
-            pendingBrewer = null
+            finishEditor()
             return
         }
-        if (editingKey !== "") {
-            editingKey = ""
-            return
-        }
-        closeRequested()
-    }
-
-    function handleTare() {
         if (editingKey === "brewer") {
             const chosen = brewers[draftBrewerIdx]
             if (chosen) {
@@ -60,14 +61,22 @@ Rectangle {
                 weighBaseG = session ? Number(session.weightG || 0) : 0
                 editingKey = "weigh_brewer_base"
             }
+            return
         }
+        if (editingKey !== "") {
+            finishEditor()
+            return
+        }
+        closeRequested()
     }
 
     readonly property var brewers: (equipment && Array.isArray(equipment.brewers)) ? equipment.brewers : []
     readonly property var vessels: (equipment && Array.isArray(equipment.vessels)) ? equipment.vessels : []
 
-    function open() {
-        editingKey = ""
+    function open(initialKey) {
+        const key = (typeof initialKey === "string") ? initialKey : ""
+        singleEditorMode = key.length > 0
+        editingKey = key
         menuIndex = 0
         draftTempC = session && Number(session.temperatureC) > 0 ? Math.round(session.temperatureC) : 93
         if (session && session.brewerId && brewers.length > 0) {
@@ -136,12 +145,12 @@ Rectangle {
             if (chosen) {
                 selectHighlightColor(chosen.id)
             }
-            editingKey = ""
+            finishEditor()
             return
         }
         if (editingKey === "temperature") {
             applyUpdate({ temperatureC: draftTempC })
-            editingKey = ""
+            finishEditor()
             return
         }
         if (editingKey === "brewer") {
@@ -161,7 +170,7 @@ Rectangle {
                     brewerWeightG: w
                 })
             }
-            editingKey = ""
+            finishEditor()
             return
         }
         if (editingKey === "weigh_brewer_base") {
@@ -182,8 +191,7 @@ Rectangle {
                 brewerWeightG: deltaG,
                 saveBrewerWeight: true
             })
-            pendingBrewer = null
-            editingKey = ""
+            finishEditor()
             return
         }
         if (editingKey === "server") {
@@ -194,7 +202,7 @@ Rectangle {
                     serverWeightG: Number(chosen.weightG || 0)
                 })
             }
-            editingKey = ""
+            finishEditor()
             return
         }
     }
@@ -404,7 +412,7 @@ Rectangle {
                 font.pixelSize: 20
             }
             Text {
-                text: "1:16 → 250g"
+                text: "1:16 → 240g"
                 color: Geo.WATER_BLUE
                 font.family: Theme.fontMono
                 font.pixelSize: 20
@@ -561,9 +569,9 @@ Rectangle {
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: (overlay.editingKey === "weigh_brewer_base" || overlay.editingKey === "weigh_brewer_dry") ? 332 : 332
+            y: 332
             text: overlay.editingKey === "weigh_brewer_base" || overlay.editingKey === "weigh_brewer_dry"
-                ? "CONTEXT BUTTON · SKIP"
+                ? "TARE BUTTON · SKIP"
                 : "PRESS DIAL TO CONFIRM"
             color: "#e7e3da"
             font.family: Theme.fontRegular

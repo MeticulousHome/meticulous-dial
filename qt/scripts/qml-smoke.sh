@@ -16,7 +16,7 @@ docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp --network none -v "$repo:/re
     Xvfb :93 -screen 0 480x480x24 -nolisten tcp >/tmp/xvfb.log 2>&1 &
     sleep 1
     export DISPLAY=:93 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RENDER_LOOP=basic
-    export DIAL_EXTERNAL_SERVICES=0 CONFIG_PATH=/tmp/dial-config COMMUNITY_API_BASE=http://127.0.0.1:9
+    export DIAL_EXTERNAL_SERVICES=0 CONFIG_PATH=/tmp/dial-config
     ./build/amd64/meticulous-dial-qt --qml-dir qml --storage /tmp/dial-storage.json \
         --api http://127.0.0.1:9 --test-port 9399 >/tmp/dial.log 2>&1 &
     for _ in $(seq 60); do python3 tests/e2e/dialctl.py --port 9399 state >/dev/null 2>&1 && break; sleep 0.5; done

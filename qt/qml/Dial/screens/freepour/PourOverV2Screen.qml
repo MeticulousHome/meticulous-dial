@@ -3,7 +3,7 @@
 //   - Twist Dial: set dose in Setup (15g · 1:16 default, scales Guided stops)
 //   - Press Dial: Coffee is in -> Ready (Setup/Weigh Coffee) | Finish brew (Brewing/Paused) | History Chart (Complete)
 //   - Tare button (onSingleTare): Weigh Coffee / Re-zero (Setup) | Back to Setup (Ready)
-//   - Context button (onContext) or Hold Dial (onLongEncoder): Brew Settings (Dripper & Water Temp)
+//   - Hold Dial (onLongEncoder) or Quick Settings (Context): Brew Settings (Brewer, Server, Water Temp, Highlight)
 // Enforces a hard >= 18px typography floor everywhere and always counts UP to target.
 import QtQuick
 import Dial
@@ -19,6 +19,8 @@ Item {
     property bool confirmingPreloadedDose: false
     property real animatedConfirmDoseG: 0
     property real confirmRingProgress: 0
+    property real draftDoseG: -1
+    property int _doseSeq: 0
 
     readonly property var session: PourOverSession.state
     readonly property var highlight: Geo.highlightById(PourOverSession.highlightColorId)
@@ -27,11 +29,17 @@ Item {
     readonly property var ringState: Geo.computeRingState(session)
     readonly property real liveWeightG: Math.max(0, Number(session ? session.weightG : 0))
     readonly property real liveFlowGps: Math.max(0, Number(session ? session.flowGps : 0))
-    readonly property real doseG: Number(session ? session.doseG : 15)
+    readonly property real doseG: draftDoseG > 0 ? draftDoseG : Number(session ? session.doseG : 15)
     readonly property real tempC: Math.round(Number(session ? session.temperatureC : 93))
     readonly property bool prePourFlashing: Geo.isPrePourFlashing(session)
     readonly property string approachState: Geo.pourApproachState(session)
-    readonly property real targetWaterG: isGuided ? Math.round(Number(session ? session.targetWaterG : 0)) : Math.round(doseG * 16)
+    readonly property real targetWaterG: {
+        if (!isGuided) return Math.round(doseG * 16)
+        const baseTarget = Number(session ? session.targetWaterG : 0)
+        const baseDose = Number(session ? session.doseG : 0)
+        if (draftDoseG > 0 && baseDose > 0) return Math.round(baseTarget * (draftDoseG / baseDose))
+        return Math.round(baseTarget)
+    }
     readonly property string ratioText: isGuided && ringState.ratioLabel ? ringState.ratioLabel : "1:16"
     readonly property bool prepRigSettled: !!(session && (session.prepRigSettled || stage === "weigh_coffee"))
     readonly property real prepCoffeeG: (session && session.prepCoffeeG !== null && session.prepCoffeeG !== undefined)
@@ -67,8 +75,39 @@ Item {
         onFinished: {
             v2.confirmingPreloadedDose = false
             v2.confirmRingProgress = 0
-            PourOverSession.update({ armReady: true })
+            doseUpdateTimer.stop()
+            v2._doseSeq += 1
+            const payload = { armReady: true }
+            if (v2.draftDoseG > 0) {
+                payload.doseG = v2.draftDoseG
+                v2.draftDoseG = -1
+            }
+            PourOverSession.update(payload)
         }
+    }
+
+    Timer {
+        id: doseUpdateTimer
+        interval: 600
+        repeat: false
+        onTriggered: v2.flushDraftDose()
+    }
+
+    function stepDose(direction) {
+        _doseSeq += 1
+        draftDoseG = Geo.stepDoseG(doseG, direction)
+        doseUpdateTimer.restart()
+    }
+
+    function flushDraftDose() {
+        if (draftDoseG <= 0) return
+        const seq = _doseSeq
+        const target = draftDoseG
+        PourOverSession.update({ doseG: target }).then(() => {
+            if (!doseUpdateTimer.running && v2._doseSeq === seq) {
+                v2.draftDoseG = -1
+            }
+        })
     }
 
     readonly property string dialProbe_freePourStage: stage
@@ -83,20 +122,37 @@ Item {
     property string _prevStage: ""
 
     Component.onCompleted: {
+        PourOverSession.v2ScreenActive = true
         _prevStage = stage
     }
 
+    Component.onDestruction: {
+        PourOverSession.v2ScreenActive = false
+    }
+
     onStageChanged: {
+        if (stage !== "waiting_for_rig" && stage !== "weigh_coffee") {
+            doseUpdateTimer.stop()
+            _doseSeq += 1
+            draftDoseG = -1
+        }
         const wasBrewing = _prevStage === "pouring"
             || _prevStage === "waiting"
             || _prevStage === "drawdown"
             || _prevStage === "paused"
-            || _prevStage === "finish_requested"
-            || _prevStage === "measuring"
         _prevStage = stage
         // Automatically open the scrubbable Summary & Overview Chart only on a fresh brew finish.
         if (stage === "result" && wasBrewing && !setupMenuOpen) {
             Nav.setScreen("freePourHistory")
+        }
+    }
+
+    Connections {
+        target: PourOverSession
+        function onSetupEditorRequested(editorKey) {
+            if (v2.stage !== "waiting_for_rig" && v2.stage !== "weigh_coffee") return
+            setupOverlay.open(editorKey)
+            v2.setupMenuOpen = true
         }
     }
 
@@ -109,8 +165,7 @@ Item {
                 return
             }
             if (v2.stage === "waiting_for_rig" || v2.stage === "weigh_coffee") {
-                const nextDose = Geo.stepDoseG(v2.doseG, "left")
-                PourOverSession.update({ doseG: nextDose })
+                v2.stepDose("left")
             }
         }
 
@@ -120,8 +175,7 @@ Item {
                 return
             }
             if (v2.stage === "waiting_for_rig" || v2.stage === "weigh_coffee") {
-                const nextDose = Geo.stepDoseG(v2.doseG, "right")
-                PourOverSession.update({ doseG: nextDose })
+                v2.stepDose("right")
             }
         }
 
@@ -135,17 +189,27 @@ Item {
                 // If coffee was pre-loaded off-scale (settled rig with 0g delta), animate 0.0g -> dose
                 // so confirming feels identical to pouring the coffee dose on-scale!
                 if (v2.prepRigSettled && v2.prepCoffeeG < 0.5 && !v2.prepSuspiciousHardware) {
+                    doseUpdateTimer.stop()
                     v2.confirmingPreloadedDose = true
                     v2.animatedConfirmDoseG = 0
                     v2.confirmRingProgress = 0
                     confirmDoseAnim.restart()
                     return
                 }
-                PourOverSession.update({ armReady: true })
+                doseUpdateTimer.stop()
+                v2._doseSeq += 1
+                const armPayload = { armReady: true }
+                if (v2.draftDoseG > 0) {
+                    armPayload.doseG = v2.draftDoseG
+                    v2.draftDoseG = -1
+                }
+                PourOverSession.update(armPayload)
                 return
             }
             // Step 2 (ready): pour-only start — no press needed.
-            if (v2.stage === "pouring" || v2.stage === "waiting" || v2.stage === "drawdown" || v2.stage === "paused") {
+            // Only finish on press when not actively pouring (waiting / drawdown / paused),
+            // where the "PRESS DIAL TO FINISH" hint is shown.
+            if (v2.stage === "waiting" || v2.stage === "drawdown" || v2.stage === "paused") {
                 PourOverSession.finish({})
                 return
             }
@@ -179,21 +243,9 @@ Item {
             }
         }
 
-        // Physical Context button (and Hold Dial): opens Brew Settings (Dripper & Temp).
-        onContext: {
-            if (v2.setupMenuOpen) {
-                setupOverlay.handleContext()
-                return
-            }
-            if (v2.stage === "waiting_for_rig" || v2.stage === "weigh_coffee") {
-                setupOverlay.open()
-                v2.setupMenuOpen = true
-            }
-        }
-
         onLongEncoder: {
             if (!v2.setupMenuOpen && (v2.stage === "waiting_for_rig" || v2.stage === "weigh_coffee")) {
-                setupOverlay.open()
+                setupOverlay.open("")
                 v2.setupMenuOpen = true
             }
         }
@@ -547,7 +599,7 @@ Item {
     Item {
         id: pausedView
         anchors.fill: parent
-        visible: (v2.stage === "paused" || v2.stage === "finish_requested" || v2.stage === "measuring" || v2.stage === "replace_server") && !v2.setupMenuOpen
+        visible: v2.stage === "paused" && !v2.setupMenuOpen
 
         readonly property bool hasLiveYield: !!(v2.session && v2.session.beverageG !== null && v2.session.beverageG !== undefined && Number(v2.session.beverageG) > 0)
 
