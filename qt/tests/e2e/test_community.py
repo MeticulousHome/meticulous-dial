@@ -1,10 +1,9 @@
-"""The Community uploader singleton (Dial.Native's Community, the C++ port of the Tauri Dial's
-community_upload.rs) inside a running Dial, through the test port.
+"""The Community proxy singleton (Dial.Native's Community, backed by the backend's
+/api/v2/community routes) inside a running Dial, through the test port.
 
-The uploader's logic is covered by the Qt Test unit tests (qt/tests/unit/tst_community_*.cpp, run with
-ctest). These checks only make sure the running Dial has the singleton with the API the Community
-settings screen uses. They do not enroll: the dev Dial talks to the production Community server unless
-COMMUNITY_API_BASE says otherwise.
+The proxy's logic is covered by the Qt Test unit tests (qt/tests/unit/tst_community_proxy.cpp, run
+with ctest). These checks only make sure the running Dial has the singleton with the API the
+Community settings screen uses. They do not enroll.
 """
 
 import json

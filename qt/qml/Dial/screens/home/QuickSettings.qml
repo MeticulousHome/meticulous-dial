@@ -30,9 +30,13 @@ Item {
     readonly property var pourOverProfileContextSettings: freePourContextSettings.concat([
         { key: "delete_pour_over_profile", label: "Delete profile", longpress: true, hasSeparator: true }
     ])
+    readonly property var pourOverSetupSetting: ({ key: "pour_over_setup", label: "Pour Over Setup", hasSeparator: true })
+    readonly property var freePourV2SetupSettings: [
+        { key: "pour_over_setup", label: "Pour Over Setup", hasSeparator: true }
+    ]
     readonly property var freePourInProgressSettings: [
-        { key: "resume_free_pour", label: "Resume Free Pour" },
-        { key: "abort_free_pour", label: "Abort Free Pour", longpress: true, hasSeparator: true },
+        { key: "resume_free_pour", label: "Resume Pour Over" },
+        { key: "abort_free_pour", label: "Abort Pour Over", longpress: true, hasSeparator: true },
         { key: "exit", label: "Exit menu" }
     ]
     readonly property var prevScreenSetting: ({ key: "prevScreen", label: "Back", hasSeparator: true })
@@ -92,20 +96,29 @@ Item {
             settings = inBrewSettings
             break
         case "freePour":
-        case "guidedPourOver":
-            settings = freePourInProgressSettings
+        case "guidedPourOver": {
+            const isV2Setup = PourOverSession.v2ScreenActive
+                && (PourOverSession.stage === "waiting_for_rig" || PourOverSession.stage === "weigh_coffee")
+            settings = isV2Setup
+                ? freePourV2SetupSettings.concat(freePourInProgressSettings)
+                : freePourInProgressSettings
             break
+        }
         default: {
             const requiresProfileContext = Profiles.profiles.length > 0 && currentScreen === "profileHome" && Profiles.homeMode === "espresso"
             const requiresFreePourContext = currentScreen === "profileHome" && Profiles.homeMode === "free_pour"
             const requiresPourOverProfileContext = currentScreen === "profileHome" && Profiles.homeMode === "pour_over_profile"
             const context = Profiles.localProfile && Profiles.localProfile.temporary
                             ? profileContextSettings.filter(c => c.key !== "delete") : profileContextSettings
+            const isPourOverHome = requiresFreePourContext || requiresPourOverProfileContext
+            const baseDefaults = isPourOverHome
+                ? defaultSettings.map(item => item.key === "brew_config" ? pourOverSetupSetting : item)
+                : defaultSettings
             settings = [].concat(requiresProfileContext ? context : [],
                                  requiresFreePourContext ? freePourContextSettings : [],
                                  requiresPourOverProfileContext ? pourOverProfileContextSettings : [],
                                  backAvailable ? [prevScreenSetting] : [],
-                                 defaultSettings)
+                                 baseDefaults)
         }
         }
     }
@@ -127,6 +140,11 @@ Item {
     Connections {
         target: Profiles
         function onHomeModeChanged() { quick.rebuild() }
+    }
+    Connections {
+        target: PourOverSession
+        function onV2ScreenActiveChanged() { quick.rebuild() }
+        function onStageChanged() { quick.rebuild() }
     }
 
     onCounterESGGChanged: {
@@ -169,6 +187,9 @@ Item {
             break
         case "abort_free_pour":
             console.log("[free-pour] aborted", JSON.stringify({ source: "context_menu" }))
+            if (PourOverSession.backendSupported && PourOverSession.active) {
+                PourOverSession.abort()
+            }
             Nav.setScreen("profileHome")
             close()
             break
@@ -180,6 +201,9 @@ Item {
         onDoubleClick: {
             if (Nav.screen !== "freePour" && Nav.screen !== "guidedPourOver") return
             console.log("[free-pour] aborted", JSON.stringify({ source: "double_press_context_menu" }))
+            if (PourOverSession.backendSupported && PourOverSession.active) {
+                PourOverSession.abort()
+            }
             Nav.setScreen("profileHome")
             quick.close()
         }
@@ -257,6 +281,9 @@ Item {
                 Nav.setScreen("freePourHistory")
                 // Keep the chart blocked until the bubble has closed so this press cannot click through.
                 quick.close(true)
+                break
+            case "pour_over_setup":
+                Nav.openBubble("pourOverSetup")
                 break
             case "resume_free_pour":
                 console.log("[free-pour] context_closed", JSON.stringify({ action: "resume" }))
