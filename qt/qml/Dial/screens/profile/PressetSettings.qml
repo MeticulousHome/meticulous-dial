@@ -168,7 +168,10 @@ Item {
                 required property int index
                 readonly property var setting: screen.settings[index] || ({})
                 readonly property string label: setting.label !== undefined ? String(setting.label) : ""
-                readonly property var value: setting.value
+                readonly property bool isBrewTemp: setting.key === "temperature" && !!setting.isInternal
+                readonly property var value: isBrewTemp
+                    ? TempScale.toDisplayTemp(setting.value, TempScale.isPrecise(BackendSettings.data))
+                    : setting.value
                 readonly property bool isActive: screen.activeLabel === label
                 readonly property bool isImage: setting.type === "image"
                 readonly property bool showValue: isActive && (typeof value === "number" || typeof value === "string")

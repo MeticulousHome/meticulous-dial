@@ -18,3 +18,4 @@ singleton ManualMode 1.0 ManualMode.qml
 singleton PourOverSession 1.0 PourOverSession.qml
 singleton SlowdownMonitor 1.0 SlowdownMonitor.qml
 SlowdownDetector 1.0 SlowdownDetector.js
+TempScale 1.0 TempScale.js

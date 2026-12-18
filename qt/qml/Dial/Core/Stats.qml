@@ -30,7 +30,8 @@ QtObject {
     property var sensorData: ({
         t_ext_1: 0, t_ext_2: 0, t_bar_up: 0, t_bar_mu: 0, t_bar_md: 0, t_bar_down: 0, t_tube: 0,
         t_motor_temp: 0, lam_temp: 0, p: 0, a_0: 0, a_1: 0, a_2: 0, a_3: 0, m_pos: 0, m_spd: 0, m_pwr: 0,
-        m_cur: 0, bh_pwr: 0, bh_cur: 0, w_stat: false, motor_temp: 0, weight_pred: 0
+        m_cur: 0, bh_pwr: 0, bh_cur: 0, w_stat: false, motor_temp: 0, weight_pred: 0,
+        t_precise: NaN, t_classic: NaN, heating_eta_s: NaN, heating_eta_conf: NaN
     })
 
     property bool waterStatus: true

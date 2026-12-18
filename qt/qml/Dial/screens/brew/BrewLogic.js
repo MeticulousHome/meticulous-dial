@@ -61,9 +61,24 @@ function formatTime(seconds) {
 // ---- src/components/Heating/HeatingScreen.tsx
 
 // preheatTimeLeft(): { text, big } — big: the 40 px ModularFooterTime, else the 20 px ModularFooterText.
-function preheatTimeLeft(waterStatus, temperatureTargetStatus, temperatureTarget, temperature) {
+// When firmware supplies progressive Brew Temp v4 ETA (heating_eta_s & heating_eta_conf in Sensors),
+// format it progressively by confidence (15 s -> 10 s -> 5 s -> 1 s); otherwise keep the legacy estimate.
+function preheatTimeLeft(waterStatus, temperatureTargetStatus, temperatureTarget, temperature, firmwareEtaS, firmwareEtaConf) {
     if (!waterStatus) return { text: "Tap to retry", big: false }
     if (!temperatureTargetStatus) return { text: "stabilizing...", big: false }
+    if (typeof firmwareEtaS === "number" && isFinite(firmwareEtaS) && firmwareEtaS >= 0) {
+        const conf = (typeof firmwareEtaConf === "number" && isFinite(firmwareEtaConf)) ? firmwareEtaConf : 0.5
+        if (firmwareEtaS <= 5) return { text: "a few seconds", big: false }
+        if (firmwareEtaS <= 25 && conf < 0.70) return { text: "less than 30 seconds", big: false }
+        let step = 1
+        if (firmwareEtaS > 30) {
+            if (conf < 0.35) step = 15
+            else if (conf < 0.60) step = 10
+            else if (conf < 0.80) step = 5
+        }
+        const rounded = Math.ceil(firmwareEtaS / step) * step
+        return { text: formatTime(rounded), big: true }
+    }
     const diff = temperatureTarget - Math.max(20, temperature)
     if (diff <= 2) return { text: "a few seconds", big: false }
     if (diff <= 5) return { text: "less than 30 seconds", big: false }
