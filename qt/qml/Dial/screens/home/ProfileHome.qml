@@ -7,6 +7,7 @@
 import QtQuick
 import Dial
 import Dial.Native
+import "../../Core/HomeSelection.js" as HomeSelection
 
 Item {
     id: home
@@ -278,15 +279,8 @@ Item {
                     Nav.setScreen("unlock")
                     return
                 }
-                const template = Profiles.simpleProfile
-                if (!template) {
-                    Profiles.refetchDefaults()
-                    return
-                }
-                Profiles.settingsIndex = 0
-                Profiles.isCreatingProfile = true
-                Profiles.settingsProfile = Profiles.addSettingsToProfile(Profiles.newProfileFromTemplate(template))
-                Nav.setScreen("pressetSettings")
+                Profiles.refetchDefaults()
+                Nav.setScreen("defaultProfiles")
                 Nav.closeBubble()
             } else if (option === Profiles.freePourOptionIndex || Profiles.homeSelection(option).mode === "pour_over_profile") {
                 if (!home.homeHoverState) {
@@ -383,28 +377,34 @@ Item {
                     }
                 }
 
-                // TitleContainer: 150 % wide, 60 px tall, 68 px above the card; selected, it rises to 80 px and fades.
+                // TitleContainer: 150 % wide, 54 px tall, centered in the 67 px band between CATALOG (y=84)
+                // and the card (y=151) at y=90..144; selected, it rises to -80 and fades.
                 Item {
                     readonly property bool away: card.zoomed && card.distance === 0
                     x: (parent.width - width) / 2
-                    y: away ? -80 : -68
+                    y: away ? -80 : -61
                     width: parent.width * 1.5
-                    height: 60
+                    height: 54
                     z: 10
                     opacity: away ? 0 : 1
                     Behavior on y { NumberAnimation { duration: 300; easing.type: Easing.Bezier; easing.bezierCurve: Motion.EASE_IN_OUT } }
                     Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.Bezier; easing.bezierCurve: Motion.EASE } }
                     Text {
-                        readonly property string full: card.entry.name || ""
-                        readonly property int size: full.length > 40 ? 17 : full.length > 30 ? 20 : 30
+                        readonly property var titleLayout: HomeSelection.formatHomeCardTitle(card.entry.name || "")
                         anchors.fill: parent
                         leftPadding: 5
                         rightPadding: 5
-                        text: full.length > 70 ? full.substring(0, 70) + "..." : full
+                        text: titleLayout.text
                         color: Theme.cream
                         font.family: Theme.fontRegular
-                        font.pixelSize: size
-                        font.letterSpacing: -0.025 * size
+                        font.pixelSize: titleLayout.fontSize
+                        fontSizeMode: Text.Fit
+                        minimumPixelSize: 15
+                        font.letterSpacing: -0.025 * titleLayout.fontSize
+                        lineHeightMode: Text.ProportionalHeight
+                        lineHeight: titleLayout.lineHeight
+                        maximumLineCount: 3
+                        elide: Text.ElideRight
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                         wrapMode: Text.Wrap
