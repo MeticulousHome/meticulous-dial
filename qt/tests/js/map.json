@@ -47,5 +47,8 @@
   "qt/tests/js/preheatEta.test.mts": {
     "../../qml/Dial/screens/brew/BrewLogic": "screens/brew/BrewLogic.js"
   },
+  "qt/tests/js/tempScale.test.mts": {
+    "../../qml/Dial/Core/TempScale": "Core/TempScale.js"
+  },
   "qt/tests/js/bubbleLoop.test.mjs": {}
 }
