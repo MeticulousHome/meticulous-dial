@@ -28,7 +28,7 @@ QtObject {
 
     readonly property var order: [
         "deviceInfoQR", "masterCalibrationLock", "timeZoneConfig", "timeDate", "timeConfig", "dateConfig",
-        "OSStatus", "ready", "settings", "community", "profileHome", "barometer", "pressetSettings", "pressure",
+        "OSStatus", "ready", "settings", "community", "profileHome", "barometer", "defaultProfiles", "pressetSettings", "pressure",
         "piston_position", "retraction_volume", "tare_behavior", "motor_power", "time", "weight", "flow",
         "temperature", "output", "manual-purge", "heating", "calibrateScale", "dose", "name",
         "selectLetterCountry", "countrySettings", "timeZoneSettings", "notifications", "wifiSettings",
@@ -36,9 +36,9 @@ QtObject {
         "selectWifi", "connectWifiViaApp", "bug-report", "enterWifiPassword", "quick-settings",
         "heat_timeout_after_shot", "snake", "advancedSettings", "manufacturingSettings", "pressetProfileImage",
         "deviceInfo", "updateChannel", "idleScreenSettings", "manualSetup", "shot_history", "freePour",
-        "guidedPourOver", "freePourHistory", "idle", "brewSettings", "experimentalSettings", "scrollDirections",
+        "guidedPourOver", "freePourHistory", "pourOverSetup", "pourOverSetupEditor", "idle", "brewSettings", "experimentalSettings", "scrollDirections",
         "brewComplete", "factoryReset", "helpUsImprove", "reportContactEmail", "shotDataSharingPrompt",
-        "displayAlignment", "unlock"
+        "displayAlignment", "unlock", "screenBrightness"
     ]
 
     readonly property var table: ({
@@ -55,6 +55,7 @@ QtObject {
         profileHome: { url: s("home/ProfileHome.qml"), parentTitle: profilesTitle },
         barometer: { url: s("brew/Barometer.qml"), title: selectStatProfileName, bottomStatusHidden: true,
                      animationDirectionFrom: { "manual-purge": "in", heating: "in" } },
+        defaultProfiles: { url: s("profile/DefaultProfiles.qml"), title: "new profile", bottomStatusHidden: true, parent: "profileHome" },
         pressetSettings: { url: s("profile/PressetSettings.qml"), title: activeProfilesTitle, bottomStatusHidden: true, parent: "profileHome" },
         pressure: { url: s("profile/SettingNumerical.qml"), title: activeProfilesTitle, bottomTitle: "pressure", props: { type: "pressure" }, bottomStatusHidden: true, parent: "pressetSettings" },
         piston_position: { url: s("profile/SettingNumerical.qml"), title: activeProfilesTitle, bottomTitle: "piston position", props: { type: "piston_position" }, bottomStatusHidden: true, parent: "pressetSettings" },
@@ -102,6 +103,8 @@ QtObject {
         freePour: { url: s("freepour/FreePourScreen.qml"), bottomStatusHidden: true, parent: "profileHome" },
         guidedPourOver: { url: s("freepour/GuidedPourOverScreen.qml"), bottomStatusHidden: true, parent: "profileHome" },
         freePourHistory: { url: s("freepour/FreePourHistoryScreen.qml"), bottomStatusHidden: true, parent: "profileHome" },
+        pourOverSetup: { url: s("freepour/PourOverSetup.qml"), bottomStatusHidden: true },
+        pourOverSetupEditor: { url: s("freepour/PourOverSetupEditorScreen.qml"), bottomStatusHidden: true, ignoreAsPrevious: true },
         idle: { url: s("idle/IdleScreen.qml"), bottomStatusHidden: true, ignoreAsPrevious: true },
         brewSettings: { url: s("settings/BrewSettings.qml"), bottomStatusHidden: true },
         experimentalSettings: { url: s("settings/ExperimentalSettings.qml"), bottomStatusHidden: true },
@@ -115,6 +118,7 @@ QtObject {
         // here while the prompt is unanswered.
         shotDataSharingPrompt: { url: s("support/ShotDataSharingPrompt.qml"), bottomStatusHidden: true },
         displayAlignment: { url: s("settings/DisplayAlignment.qml"), bottomStatusHidden: true },
+        screenBrightness: { url: s("settings/ScreenBrightness.qml"), title: "settings", bottomTitle: "brightness", bottomStatusHidden: true },
         unlock: { url: s("misc/UnlockScreen.qml"), bottomStatusHidden: true, ignoreAsPrevious: true }
     })
 

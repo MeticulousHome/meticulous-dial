@@ -14,6 +14,9 @@ Item {
     property real maxValue: 100
     property int precision: 0
     property string unit: "volume"
+    // The value without the zero padding, centred together with its unit (the brightness screen: a
+    // percentage reads off-centre behind a dimmed leading zero).
+    property bool centered: false
 
     readonly property var unitNames: ({ bar: "bar", celcius: "°C", gram: "g", sec: "s", ml: "ml/s",
                                         percentage: "%", min: "min", volume: "ml" })
@@ -71,21 +74,24 @@ Item {
 
         Text {
             id: level
-            x: gauge.levelMargins[gauge.unit] || 0
+            readonly property real groupWidth: implicitWidth + 4 + unitLabel.implicitWidth
+            x: gauge.centered ? Math.round((gauge.width - groupWidth) / 2) : gauge.levelMargins[gauge.unit] || 0
             y: (96 - 140) / 2
-            width: 282
+            width: gauge.centered ? implicitWidth : 282
             height: 140
             horizontalAlignment: Text.AlignRight
             verticalAlignment: Text.AlignVCenter
             textFormat: Text.StyledText
-            text: "<font color='#33ffffff'>" + gauge.padded.substring(0, gauge.padLength) + "</font>"
-                  + gauge.padded.substring(gauge.padLength)
+            text: gauge.centered ? gauge.valueOnly
+                                 : "<font color='#33ffffff'>" + gauge.padded.substring(0, gauge.padLength) + "</font>"
+                                   + gauge.padded.substring(gauge.padLength)
             color: "white"
             font.family: Theme.fontMono
             font.pixelSize: 140
         }
         Text {
-            x: level.x + 282 + (gauge.flowScale ? 4 : 0)
+            id: unitLabel
+            x: gauge.centered ? level.x + level.width + 4 : level.x + 282 + (gauge.flowScale ? 4 : 0)
             y: 0
             text: gauge.unitNames[gauge.unit] || ""
             color: "white"

@@ -1,7 +1,9 @@
 import { strict as assert } from 'node:assert';
 
 import {
+  balanceTitleTwoLines,
   createDialProfileHover,
+  formatHomeCardTitle,
   getActiveHomeOption,
   getFreePourOptionIndex,
   getHomeSelection,
@@ -153,5 +155,40 @@ assert.equal(
   }),
   0
 );
+
+// Home card title layout: prevents wrapped profile titles from colliding with the CATALOG pill
+// (NavTitle y=60..84) above the 178 px card (y=151) while balancing two-line titles so both lines
+// have similar character counts instead of leaving single-word widows.
+assert.deepEqual(formatHomeCardTitle('Low Contact'), {
+  text: 'Low Contact',
+  fontSize: 30,
+  lineHeight: 1.1
+});
+assert.deepEqual(formatHomeCardTitle('Light Roast Espresso'), {
+  text: 'Light Roast Espresso',
+  fontSize: 23,
+  lineHeight: 1.04
+});
+assert.deepEqual(formatHomeCardTitle('Adaptive Light Roast Espresso v2'), {
+  text: 'Adaptive Light\nRoast Espresso v2',
+  fontSize: 22,
+  lineHeight: 1.04
+});
+assert.deepEqual(formatHomeCardTitle('Blooming Espresso for Washed Kenyan Coffee'), {
+  text: 'Blooming Espresso for\nWashed Kenyan Coffee',
+  fontSize: 20,
+  lineHeight: 1.04
+});
+// Very long titles (> 46 chars) step to 17 px and truncate past 70 chars.
+const longName = 'A'.repeat(75);
+assert.deepEqual(formatHomeCardTitle(longName), {
+  text: 'A'.repeat(70) + '...',
+  fontSize: 17,
+  lineHeight: 1.02
+});
+// Equal-difference splits prefer a slightly narrower top line for the circular bezel.
+assert.equal(balanceTitleTwoLines('Adaptive Light Roast Espresso', 20), 'Adaptive Light\nRoast Espresso');
+// Single-word titles stay intact without crashing.
+assert.equal(balanceTitleTwoLines('Supercalifragilisticexpialidocious', 20), 'Supercalifragilisticexpialidocious');
 
 console.log('Profile home selection regression tests passed.');

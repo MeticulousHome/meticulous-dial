@@ -2,17 +2,12 @@
 #   cmake -S qt -B qt/build/tests -G Ninja -DDIAL_BUILD_TESTS=ON && cmake --build qt/build/tests
 #   cd qt/build/tests && ctest --output-on-failure
 
-# The Community uploader (src/community): the pure rules against the Rust tests and the cross-language
-# vector of qt/tests/test-vectors, then the service, the HTTP client and the QML object against fakes.
-foreach(test tst_community_model tst_community_service)
-    add_executable(${test} ${test}.cpp mockhttpserver.h ${DIAL_COMMUNITY_SOURCES})
-    target_include_directories(${test} PRIVATE ${PROJECT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR})
-    target_compile_definitions(${test} PRIVATE
-        DIAL_TEST_VECTORS_DIR="${PROJECT_SOURCE_DIR}/tests/test-vectors")
-    target_link_libraries(${test} PRIVATE Qt6::Core Qt6::Network Qt6::Test PkgConfig::LIBCRYPTO)
-    add_test(NAME ${test} COMMAND ${test})
-    set_tests_properties(${test} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
-endforeach()
+# The Community settings proxy (src/community.{h,cpp}) against MockHttpServer.
+add_executable(tst_community_proxy tst_community_proxy.cpp mockhttpserver.h ${DIAL_COMMUNITY_SOURCES})
+target_include_directories(tst_community_proxy PRIVATE ${PROJECT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(tst_community_proxy PRIVATE Qt6::Core Qt6::Network Qt6::Test)
+add_test(NAME tst_community_proxy COMMAND tst_community_proxy)
+set_tests_properties(tst_community_proxy PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
 
 # Sentry (src/sentry): the pure rules (when it is on, message classification, the React sanitizer, rate
 # limits, frame windows), then the reporter end to end in child processes against a local fake Sentry

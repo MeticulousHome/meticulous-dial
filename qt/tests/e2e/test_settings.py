@@ -124,12 +124,15 @@ def wait_for_focused(screen, label, timeout_s=5):
 # ---- config
 
 def test_config_lists_its_entries_with_their_values(screen, backend):
-    """Protects: the config menu (Settings.tsx): its entries in order, sounds with its value, Community
-    with its connection state (not connected without the uploader)."""
+    """Protects: the config menu (Settings.tsx): its entries in order, sounds and brightness (on a backend
+    with screen_brightness) with their values, Community with its connection state (not connected without
+    the uploader)."""
     s = settings(backend)
     open_config(screen)
     assert walk(screen) == ["Device Info", "Community: Not connected", "time & date",
                             "sounds: " + ("ENABLED" if s["enable_sounds"] else "DISABLED"),
+                            *(["brightness: %d%%" % round(s["screen_brightness"] * 100)]
+                              if "screen_brightness" in s else []),
                             "calibrate scale", "Scroll Directions", "Advanced Settings", "Back"]
     screen.select("Back")
     screen.wait_for_bubble("quick-settings")
