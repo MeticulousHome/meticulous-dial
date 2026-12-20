@@ -535,6 +535,52 @@ def test_a_guided_pour_over_without_a_selection_goes_home(screen):
     screen.wait_for_route("profileHome", timeout_s=5)
 
 
+def test_unattended_free_pour_history_returns_home_and_allows_sleep(screen):
+    """1. Regression prevented: an unattended Pour Over history chart strands the Dial awake forever.
+    2. Expected value source: PourOverIdle.POST_BREW_EXIT_TIMEOUT_MS (120000 ms) and Idle.forceIdle().
+    3. Bug caught: removing the post-brew exit timer, knob-turn activity reset, or Idle handler fails here."""
+    screen.wait_for_home()
+    screen.c.call({"cmd": "screen", "name": "freePourHistory"})
+    screen.wait_for_route("freePourHistory")
+    assert screen.probe("historyExitTimeoutMs") == 120000
+
+    # Shorten timeout and verify knob activity postpones auto-exit.
+    ev(screen, "router.current.item.exitTimeoutMs = 500")
+    time.sleep(0.3)
+    screen.controls.right()
+    time.sleep(0.3)
+    assert screen.route() == "freePourHistory"
+    screen.wait_for_route("profileHome", timeout_s=3)
+
+    # Forced sleep (or expired Idle timer) exits history straight to the sleep clock.
+    screen.c.call({"cmd": "screen", "name": "freePourHistory"})
+    screen.wait_for_route("freePourHistory")
+    ev(screen, "Idle.forceIdle()")
+    screen.wait_for_route("idle", timeout_s=3)
+    ev(screen, "Idle.resetTimer()")
+    screen.wait_for_route("profileHome", timeout_s=3)
+
+
+def test_unattended_pour_over_setup_exits_to_sleep_on_idle(screen):
+    """1. Regression prevented: an untouched Pour Over setup or setup editor screen blocks Dial sleep.
+    2. Expected value source: PourOverIdle.canExitOnIdle for pre-brew stages and PourOverSetupEditorScreen.
+    3. Bug caught: reverting FreePourScreen's legacy keep-awake guard or Idle.isIdle exit handlers fails here."""
+    screen.wait_for_home()
+    screen.c.call({"cmd": "screen", "name": "pourOverSetupEditor"})
+    screen.wait_for_route("pourOverSetupEditor")
+    ev(screen, "Idle.forceIdle()")
+    screen.wait_for_route("idle", timeout_s=3)
+    ev(screen, "Idle.resetTimer()")
+    screen.wait_for_route("profileHome", timeout_s=3)
+
+    scale = open_free_pour(screen)
+    ev(screen, "Idle.forceIdle()")
+    screen.wait_for_route("idle", timeout_s=3)
+    ev(screen, "Idle.resetTimer()")
+    screen.wait_for_route("profileHome", timeout_s=3)
+    assert scale is not None
+
+
 # ---- manual mode
 
 def open_manual_setup_directly(screen):

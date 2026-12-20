@@ -8,6 +8,7 @@ import Dial.Native
 import "Css.js" as Css
 import "Format.js" as Format
 import "Logging.js" as Log
+import "../../Core/PourOverIdle.js" as PourOverIdle
 
 Item {
     id: history
@@ -20,6 +21,7 @@ Item {
     readonly property int chartHeight: 142
     readonly property int scrollStepMs: 5000
     readonly property int maxChartSamples: 1200
+    property int exitTimeoutMs: PourOverIdle.POST_BREW_EXIT_TIMEOUT_MS
 
     property var session: undefined             // undefined while loading, then a FreePourSession or null
     property real selectedTimeMs: 0
@@ -46,6 +48,7 @@ Item {
 
     readonly property string dialProbe_historyState: session === undefined ? "loading" : hasChart ? "chart" : "empty"
     readonly property real dialProbe_historySelectedMs: selectedTimeMs
+    readonly property int dialProbe_historyExitTimeoutMs: exitTimeoutMs
 
     function closestSample(samples, timeMs) {
         return samples.reduce((closest, sample) => Math.abs(sample.t - timeMs) < Math.abs(closest.t - timeMs) ? sample : closest)
@@ -55,8 +58,21 @@ Item {
         for (const sample of plottedSamples) out.push(sample.t, Format.clamp(value(sample), 0, maximum))
         return out
     }
+    function goHome(source) {
+        Log.logFreePour("history_closed", { source: source })
+        Nav.closeBubble()
+        Nav.setScreen("profileHome")
+    }
+    function markActivity() {
+        if (exitTimeout.running) exitTimeout.restart()
+    }
+    function checkIdleExit() {
+        if (!Idle.isIdle) return
+        goHome("idle")
+    }
 
     Component.onCompleted: {
+        checkIdleExit()
         FreePourStorage.getLatestFreePourSession().then(latest => {
             if (history._alive) history.session = latest
         }).catch(error => {
@@ -66,18 +82,31 @@ Item {
     }
     Component.onDestruction: _alive = false
 
+    Timer {
+        id: exitTimeout
+        interval: history.exitTimeoutMs
+        running: !Nav.bubbleInterceptsGesture
+        repeat: false
+        onTriggered: history.goHome("timeout")
+    }
+
+    Connections {
+        target: Idle
+        function onIsIdleChanged() { history.checkIdleExit() }
+    }
+
     GestureHandler {
         enabled: !Nav.bubbleInterceptsGesture
-        onTurnLeft: history.selectedTimeMs = Math.max(0, history.selectedTimeMs - history.scrollStepMs)
-        onTurnRight: history.selectedTimeMs = Math.min(history.durationMs, history.selectedTimeMs + history.scrollStepMs)
-        onClick: {
-            Log.logFreePour("history_closed", { source: "click" })
-            Nav.setScreen("profileHome")
+        onTurnLeft: {
+            history.markActivity()
+            history.selectedTimeMs = Math.max(0, history.selectedTimeMs - history.scrollStepMs)
         }
-        onDoubleClick: {
-            Log.logFreePour("history_closed", { source: "double_press" })
-            Nav.setScreen("profileHome")
+        onTurnRight: {
+            history.markActivity()
+            history.selectedTimeMs = Math.min(history.durationMs, history.selectedTimeMs + history.scrollStepMs)
         }
+        onClick: history.goHome("click")
+        onDoubleClick: history.goHome("double_press")
     }
 
     LoadingScreen {

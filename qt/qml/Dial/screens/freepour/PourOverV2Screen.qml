@@ -9,6 +9,7 @@ import QtQuick
 import Dial
 import Dial.Native
 import "DialRingGeometry.js" as Geo
+import "../../Core/PourOverIdle.js" as PourOverIdle
 
 Item {
     id: v2
@@ -21,6 +22,8 @@ Item {
     property real confirmRingProgress: 0
     property real draftDoseG: -1
     property int _doseSeq: 0
+    property int postBrewExitTimeoutMs: PourOverIdle.POST_BREW_EXIT_TIMEOUT_MS
+    property bool _exitingToHome: false
 
     readonly property var session: PourOverSession.state
     readonly property var highlight: Geo.highlightById(PourOverSession.highlightColorId)
@@ -112,11 +115,39 @@ Item {
 
     readonly property string dialProbe_freePourStage: stage
     readonly property int dialProbe_freePourPours: session && Array.isArray(session.pours) ? session.pours.length : 0
+    readonly property int dialProbe_freePourExitTimeoutMs: postBrewExitTimeoutMs
+
+    function exitToHome(abortSession) {
+        if (_exitingToHome) return
+        _exitingToHome = true
+        doseUpdateTimer.stop()
+        setupMenuOpen = false
+        Nav.closeBubble()
+        const goHome = () => {
+            if (Nav.screen === "freePour" || Nav.screen === "guidedPourOver") {
+                Nav.setScreen("profileHome")
+            }
+        }
+        if (abortSession) {
+            PourOverSession.abort().then(goHome, goHome)
+        } else {
+            goHome()
+        }
+    }
 
     function handleAbort() {
-        setupMenuOpen = false
-        Nav.setBubbleDisplay({ visible: false, component: "" })
-        PourOverSession.abort().then(() => Nav.setScreen("profileHome"))
+        exitToHome(true)
+    }
+
+    function checkIdleExit() {
+        if (!Idle.isIdle) return
+        if (PourOverIdle.canExitOnIdle(stage) || PourOverSession.autoFinishTimedOut) {
+            exitToHome(PourOverIdle.isPreBrewStage(stage))
+        }
+    }
+
+    function markPostBrewActivity() {
+        if (postBrewExitTimeout.running) postBrewExitTimeout.restart()
     }
 
     property string _prevStage: ""
@@ -124,10 +155,24 @@ Item {
     Component.onCompleted: {
         PourOverSession.v2ScreenActive = true
         _prevStage = stage
+        checkIdleExit()
     }
 
     Component.onDestruction: {
         PourOverSession.v2ScreenActive = false
+    }
+
+    Timer {
+        id: postBrewExitTimeout
+        interval: v2.postBrewExitTimeoutMs
+        running: PourOverIdle.isPostBrewStage(v2.stage) && !Nav.bubbleInterceptsGesture
+        repeat: false
+        onTriggered: v2.exitToHome(false)
+    }
+
+    Connections {
+        target: Idle
+        function onIsIdleChanged() { v2.checkIdleExit() }
     }
 
     onStageChanged: {
@@ -144,7 +189,9 @@ Item {
         // Automatically open the scrubbable Summary & Overview Chart only on a fresh brew finish.
         if (stage === "result" && wasBrewing && !setupMenuOpen) {
             Nav.setScreen("freePourHistory")
+            return
         }
+        checkIdleExit()
     }
 
     Connections {
@@ -166,6 +213,7 @@ Item {
         }
 
         onTurnLeft: {
+            v2.markPostBrewActivity()
             if (v2.setupMenuOpen) {
                 setupOverlay.handleTurn("left")
                 return
@@ -176,6 +224,7 @@ Item {
         }
 
         onTurnRight: {
+            v2.markPostBrewActivity()
             if (v2.setupMenuOpen) {
                 setupOverlay.handleTurn("right")
                 return

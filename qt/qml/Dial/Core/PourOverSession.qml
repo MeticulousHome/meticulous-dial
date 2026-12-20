@@ -4,6 +4,7 @@ pragma Singleton
 // Falls back cleanly (backendSupported = false) if paired with an older backend returning 404/501.
 import QtQuick
 import Dial.Native
+import "PourOverIdle.js" as PourOverIdle
 
 QtObject {
     id: store
@@ -31,6 +32,8 @@ QtObject {
     property bool v2ScreenActive: false
     property bool busy: false
     property string lastError: ""
+    property int inactiveBrewAutoFinishMs: PourOverIdle.INACTIVE_BREW_AUTO_FINISH_MS
+    property bool autoFinishTimedOut: false
 
     readonly property bool active: !!(state && state.active)
     readonly property string stage: state && state.stage ? String(state.stage) : "idle"
@@ -111,6 +114,55 @@ QtObject {
 
     property real _lastIdleWeightG: -999
     property string _lastIdleStage: ""
+    property real _lastBrewActivityMs: 0
+    property bool _autoFinishRequested: false
+
+    function markBrewActivity() {
+        _lastBrewActivityMs = Native.monotonicMs()
+        _autoFinishRequested = false
+        autoFinishTimedOut = false
+    }
+
+    property Connections _inputActivity: Connections {
+        target: Input
+        function onGesture(type) {
+            if (store.active && Input.resetsIdle.indexOf(type) >= 0) {
+                store.markBrewActivity()
+            }
+        }
+    }
+
+    property Timer _inactiveBrewTimer: Timer {
+        interval: Math.max(100, Math.min(5000, store.inactiveBrewAutoFinishMs))
+        repeat: true
+        running: store.active && PourOverIdle.isWaitOrPauseBrewStage(store.stage)
+        onTriggered: store._checkInactiveBrewTimeout()
+    }
+
+    function _triggerInactiveBrewAutoFinish() {
+        if (_autoFinishRequested) return
+        _autoFinishRequested = true
+        autoFinishTimedOut = true
+        finish({})
+    }
+
+    function _checkInactiveBrewTimeout() {
+        if (!active || !PourOverIdle.isWaitOrPauseBrewStage(stage)) return
+        const now = Native.monotonicMs()
+        const evalResult = PourOverIdle.evaluateLiveSessionActivity({
+            stage: stage,
+            weightG: _lastIdleWeightG === -999 ? Number(state ? state.weightG : 0) : _lastIdleWeightG,
+            lastWeightG: _lastIdleWeightG,
+            lastStage: _lastIdleStage,
+            nowMs: now,
+            lastActivityMs: _lastBrewActivityMs,
+            inactiveBrewTimeoutMs: inactiveBrewAutoFinishMs
+        })
+        _lastBrewActivityMs = evalResult.nextLastActivityMs
+        if (evalResult.shouldAutoFinishBrew) {
+            _triggerInactiveBrewAutoFinish()
+        }
+    }
 
     function applyLiveState(data) {
         if (!data || typeof data !== "object") return
@@ -121,24 +173,39 @@ QtObject {
         const stageName = data.stage ? String(data.stage) : "idle"
         const isLive = !!(data.active && stageName !== "result" && stageName !== "idle")
         if (isLive) {
-            const isActivelyBrewing = stageName === "pouring"
-                || stageName === "waiting"
-                || stageName === "drawdown"
-                || stageName === "paused"
-            const w = Number(data.weightG || 0)
-            const weightMoved = Math.abs(w - _lastIdleWeightG) >= 1.5
-            const stageChanged = stageName !== _lastIdleStage
-            if (isActivelyBrewing || weightMoved || stageChanged) {
-                _lastIdleWeightG = w
-                _lastIdleStage = stageName
+            const evalResult = PourOverIdle.evaluateLiveSessionActivity({
+                stage: stageName,
+                weightG: Number(data.weightG || 0),
+                lastWeightG: _lastIdleWeightG,
+                lastStage: _lastIdleStage,
+                nowMs: Native.monotonicMs(),
+                lastActivityMs: _lastBrewActivityMs,
+                inactiveBrewTimeoutMs: inactiveBrewAutoFinishMs
+            })
+            _lastIdleWeightG = evalResult.nextLastWeightG
+            _lastIdleStage = evalResult.nextLastStage
+            _lastBrewActivityMs = evalResult.nextLastActivityMs
+            if (evalResult.activityDetected) {
+                _autoFinishRequested = false
+                autoFinishTimedOut = false
+            }
+            if (evalResult.shouldResetIdle) {
                 Idle.resetTimer()
+            }
+            if (evalResult.shouldAutoFinishBrew) {
+                _triggerInactiveBrewAutoFinish()
             }
             if (!wasLive && Nav.screen === "profileHome") {
                 Nav.setScreen("freePour")
             }
         } else {
             _lastIdleStage = stageName
+            _lastIdleWeightG = -999
+            _lastBrewActivityMs = 0
+            _autoFinishRequested = false
+            autoFinishTimedOut = false
             if (wasLive && stageName === "idle" && (Nav.screen === "freePour" || Nav.screen === "guidedPourOver")) {
+                Nav.closeBubble()
                 Nav.setScreen("profileHome")
             }
         }
