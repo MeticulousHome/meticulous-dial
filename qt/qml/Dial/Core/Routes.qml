@@ -29,7 +29,7 @@ QtObject {
     readonly property var order: [
         "deviceInfoQR", "masterCalibrationLock", "timeZoneConfig", "timeDate", "timeConfig", "dateConfig",
         "OSStatus", "ready", "settings", "community", "profileHome", "barometer", "defaultProfiles", "pressetSettings", "pressure",
-        "piston_position", "retraction_volume", "tare_behavior", "heating_aggression", "temperature_scale",
+        "piston_position", "retraction_volume", "tare_behavior", "heating_aggression",
         "boiling_temperature", "motor_power", "time", "weight", "flow",
         "temperature", "output", "manual-purge", "heating", "calibrateScale", "dose", "name",
         "selectLetterCountry", "countrySettings", "timeZoneSettings", "notifications", "wifiSettings",
@@ -63,7 +63,6 @@ QtObject {
         retraction_volume: { url: s("settings/RetractionVolume.qml"), title: "retraction", bottomTitle: "distance", props: { type: "retraction_volume" }, bottomStatusHidden: true, parent: "brewSettings" },
         tare_behavior: { url: s("settings/TareBehavior.qml"), title: "auto tare", bottomStatusHidden: true, parent: "brewSettings" },
         heating_aggression: { url: s("settings/HeatingAggression.qml"), title: "heating speed", bottomStatusHidden: true, parent: "brewSettings" },
-        temperature_scale: { url: s("settings/TemperatureScale.qml"), title: "temperature mode", bottomStatusHidden: true, parent: "brewSettings" },
         boiling_temperature: { url: s("settings/BoilingTemperature.qml"), title: "boiling point", bottomTitle: "°C", bottomStatusHidden: true, parent: "brewSettings" },
         motor_power: { url: s("profile/SettingNumerical.qml"), title: activeProfilesTitle, bottomTitle: "motor power", props: { type: "motor_power" }, bottomStatusHidden: true, parent: "pressetSettings" },
         time: { url: s("profile/SettingNumerical.qml"), title: activeProfilesTitle, bottomTitle: "time", props: { type: "time" }, bottomStatusHidden: true, parent: "pressetSettings" },

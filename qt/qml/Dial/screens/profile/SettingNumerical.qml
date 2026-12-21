@@ -24,10 +24,7 @@ Item {
 
     readonly property var setting: Profiles.settingsProfile && Profiles.settingsProfile.settings
                                    ? Profiles.settingsProfile.settings[Profiles.settingsIndex] : null
-    readonly property bool isPreciseTemp: type === "temperature" && !!(setting && setting.isInternal)
-                                          && TempScale.isPrecise(BackendSettings.data)
-    readonly property real rawTotal: Number((setting && setting.value) || 0)
-    readonly property real total: isPreciseTemp ? TempScale.toDisplayTemp(rawTotal, true) : rawTotal
+    readonly property real total: Number((setting && setting.value) || 0)
     readonly property real dialProbe_value: total
 
     function roundPrecision(v, p) {
@@ -36,33 +33,17 @@ Item {
     }
 
     // Each step builds on the stored profile (not on what was last drawn).
-    // For brew temperature in Precise mode, display/step in Precise °C and convert back to
-    // canonical Classic °C for storage (zero drift if the user backs out without turning).
     function updateValue(gesture) {
         const prev = Profiles.settingsProfile
         if (!prev || !prev.settings) return
         const index = Profiles.settingsIndex
         const currentSetting = prev.settings[index]
         const currentTotal = Number((currentSetting && currentSetting.value) || 0)
-        let value
-        if (type === "temperature" && currentSetting && currentSetting.isInternal) {
-            const nextVal = TempScale.stepDisplayTemp(
-                currentTotal,
-                gesture === "left" ? -1 : 1,
-                config.interval,
-                config.minValue || 0,
-                config.maxValue,
-                isPreciseTemp
-            )
-            if (nextVal === null) return
-            value = nextVal
-        } else {
-            if ((currentTotal === config.maxValue && gesture === "right")
-                    || (currentTotal === (config.minValue || 0) && gesture === "left"))
-                return
-            const mTotal = currentTotal + (gesture === "left" ? -config.interval : config.interval)
-            value = type === "output" ? mTotal : roundPrecision(mTotal, 1)
-        }
+        if ((currentTotal === config.maxValue && gesture === "right")
+                || (currentTotal === (config.minValue || 0) && gesture === "left"))
+            return
+        const mTotal = currentTotal + (gesture === "left" ? -config.interval : config.interval)
+        const value = type === "output" ? mTotal : roundPrecision(mTotal, 1)
         const updated = Object.assign({}, currentSetting, { value: value })
         Profiles.settingsProfile = Object.assign({}, prev, {
             settings: prev.settings.slice(0, index).concat([updated], prev.settings.slice(index + 1))
