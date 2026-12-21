@@ -21,7 +21,6 @@ Item {
         { key: "shot_volume", label: "Retraction distance" },
         { key: "tare_behavior", label: "Auto Tare" },
         { key: "heating_aggression", label: "Heating speed" },
-        { key: "temperature_scale", label: "Temperature mode" },
         { key: "boiling_temperature", label: "Boiling point" },
         { key: "heat_timeout_after_shot", label: "Pre/Post-heat" },
         { key: "back", label: "Back" }
@@ -37,7 +36,6 @@ Item {
             if (s.heating_aggression === "gentle") return "Gentle"
             if (s.heating_aggression === "fast") return "Fast"
             return "Turbo"
-        case "temperature_scale": return s.temperature_scale === "precise" ? "Precise" : "Classic"
         case "boiling_temperature": {
             const tb = typeof s.boiling_temperature === "number" && isFinite(s.boiling_temperature)
                 ? s.boiling_temperature : 100.0
@@ -53,7 +51,7 @@ Item {
         if (!s) return initialSettings
         return initialSettings.map(item => {
             if (item.key === "tare_behavior" && !tareSupported) return { key: item.key, label: item.label + ": Unavailable" }
-            if ((item.key === "heating_aggression" || item.key === "temperature_scale" || item.key === "boiling_temperature")
+            if ((item.key === "heating_aggression" || item.key === "boiling_temperature")
                 && !tempControlsSupported) {
                 return { key: item.key, label: item.label + ": Unavailable" }
             }
@@ -93,7 +91,6 @@ Item {
                 Nav.closeBubble()
                 break
             case "heating_aggression":
-            case "temperature_scale":
             case "boiling_temperature":
                 if (!screen.tempControlsSupported) break
                 Nav.setScreen(item.key)

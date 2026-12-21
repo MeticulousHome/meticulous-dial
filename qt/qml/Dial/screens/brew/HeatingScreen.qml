@@ -29,12 +29,8 @@ Item {
     // ---- state (HeatingScreen's selectors and useState)
     readonly property bool waterStatus: Stats.waterStatus
     readonly property int temperature: Math.round(Stats.sensors.t) || 0
-    readonly property bool preciseScale: TempScale.isPrecise(BackendSettings.data)
     readonly property var temperatureTargetStatus: Stats.setpoints.temperature
     property real temperatureTarget: temperatureTargetStatus || 0
-    readonly property real displayTemperatureTarget: TempScale.toDisplayTemp(temperatureTarget, preciseScale)
-    readonly property var displayTemperatureTargetStatus: temperatureTargetStatus
-        ? TempScale.toDisplayTemp(temperatureTargetStatus, preciseScale) : temperatureTargetStatus
     property string optionSelected: "push_to_brew"
     readonly property bool heatingFinished: Stats.name === "click to start"
 
@@ -42,7 +38,7 @@ Item {
     readonly property bool dialProbe_heatingFinished: heatingFinished
     readonly property int dialProbe_temperature: temperature
     readonly property string dialProbe_option: optionSelected
-    readonly property real dialProbe_temperatureTarget: displayTemperatureTarget
+    readonly property real dialProbe_temperatureTarget: temperatureTarget
     readonly property string dialProbe_estimate: estimate.text
 
     // "The stages dont necessarily correctly report the temperature target": cache it, and fall back on the
@@ -256,7 +252,7 @@ Item {
                 id: smallTemp
                 visible: target.hasValues
                 y: target.height - 7 - height
-                value: screen.displayTemperatureTarget
+                value: screen.temperatureTarget
                 small: true
             }
         }
@@ -266,8 +262,8 @@ Item {
     // heatingFinished-waterStatus with the same 300 ms fade out / in.
     readonly property var estimate: Logic.preheatTimeLeft(
         waterStatus,
-        displayTemperatureTargetStatus,
-        displayTemperatureTarget,
+        temperatureTargetStatus,
+        temperatureTarget,
         temperature,
         Stats.sensorData.heating_eta_s,
         Stats.sensorData.heating_eta_conf
