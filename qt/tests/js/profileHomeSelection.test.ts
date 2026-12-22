@@ -10,7 +10,8 @@ import {
   getNewOptionIndex,
   getPourOverProfileOptionIndex,
   reconcilePourOverCatalogSelection,
-  removePourOverProfileFromCatalog
+  removePourOverProfileFromCatalog,
+  resolvePendingProfileSelection
 } from '../src/components/ProfileHomeScreen/homeSelection';
 import { isPourOverProfileEvent } from '../src/features/freePour/profileEvents';
 
@@ -190,5 +191,177 @@ assert.deepEqual(formatHomeCardTitle(longName), {
 assert.equal(balanceTitleTwoLines('Adaptive Light Roast Espresso', 20), 'Adaptive Light\nRoast Espresso');
 // Single-word titles stay intact without crashing.
 assert.equal(balanceTitleTwoLines('Supercalifragilisticexpialidocious', 20), 'Supercalifragilisticexpialidocious');
+
+// Pending profile selection after creating a new profile on the Dial:
+// 1. Regression prevented: after saving a new profile from the "+" ("new") card, the home stayed
+//    on "new" (homeMode stayed "new") and left the new card unselected (localHoverState false).
+// 2. Expected values come from HomeSelection.js (`homeMode: "espresso"`, `getActiveHomeOption`
+//    returning the profile's index) and Profiles.qml / ProfileHome.qml (`localHoverState: true`
+//    zooms and selects the card, matching backend `profileHover` `type: "focus"` on create).
+// 3. Bug caught: existing tests never exercised transitioning from `homeMode: "new"` (or an empty
+//    catalog) onto a newly created profile id once `refetch()` adds it to `mergedProfiles`.
+const createdTarget = { id: 'profile-new', hover: 'focus' };
+const waitingFromNew = resolvePendingProfileSelection(
+  [{ id: 'profile-0', name: 'Simple' }],
+  {
+    homeMode: 'new',
+    localProfileIndex: 0,
+    localHoverState: false,
+    selectedPourOverProfileId: null
+  },
+  createdTarget
+);
+assert.deepEqual(waitingFromNew, {
+  matched: false,
+  pendingTarget: createdTarget,
+  homeMode: 'new',
+  localProfileIndex: 0,
+  localHoverState: false,
+  selectedPourOverProfileId: null
+});
+
+// Once the new profile arrives (even sharing a name with an existing profile), switch from "new"
+// to "espresso", scroll to its exact id index, and select (zoom) it.
+const landedFromNew = resolvePendingProfileSelection(
+  [
+    { id: 'profile-0', name: 'Simple' },
+    { id: 'profile-new', name: 'Simple' }
+  ],
+  waitingFromNew,
+  waitingFromNew.pendingTarget
+);
+assert.deepEqual(landedFromNew, {
+  matched: true,
+  pendingTarget: null,
+  homeMode: 'espresso',
+  localProfileIndex: 1,
+  localHoverState: true,
+  selectedPourOverProfileId: null
+});
+assert.equal(
+  getActiveHomeOption({
+    mode: landedFromNew.homeMode,
+    profileIndex: landedFromNew.localProfileIndex,
+    pourOverProfileIndex: null,
+    profileCount: 2,
+    pourOverProfileCount: 1
+  }),
+  1
+);
+
+// Creating the very first espresso profile when the catalog started empty.
+const waitingEmpty = resolvePendingProfileSelection(
+  [],
+  {
+    homeMode: 'new',
+    localProfileIndex: 0,
+    localHoverState: false,
+    selectedPourOverProfileId: null
+  },
+  { id: 'first-profile', hover: 'focus' }
+);
+assert.equal(waitingEmpty.matched, false);
+assert.deepEqual(waitingEmpty.pendingTarget, { id: 'first-profile', hover: 'focus' });
+const landedFirst = resolvePendingProfileSelection(
+  [{ id: 'first-profile', name: 'Ristretto' }],
+  waitingEmpty,
+  waitingEmpty.pendingTarget
+);
+assert.deepEqual(landedFirst, {
+  matched: true,
+  pendingTarget: null,
+  homeMode: 'espresso',
+  localProfileIndex: 0,
+  localHoverState: true,
+  selectedPourOverProfileId: null
+});
+
+// Switching from a pour-over card clears selectedPourOverProfileId.
+assert.deepEqual(
+  resolvePendingProfileSelection(
+    profiles,
+    {
+      homeMode: 'pour_over_profile',
+      localProfileIndex: 0,
+      localHoverState: false,
+      selectedPourOverProfileId: 'pour-over-1'
+    },
+    { id: 'profile-3', hover: 'focus' }
+  ),
+  {
+    matched: true,
+    pendingTarget: null,
+    homeMode: 'espresso',
+    localProfileIndex: 3,
+    localHoverState: true,
+    selectedPourOverProfileId: null
+  }
+);
+
+// Community sync / scroll hover glides to the card without zooming it.
+assert.deepEqual(
+  resolvePendingProfileSelection(
+    profiles,
+    {
+      homeMode: 'espresso',
+      localProfileIndex: 0,
+      localHoverState: true,
+      selectedPourOverProfileId: null
+    },
+    { id: 'profile-2', hover: 'scroll' }
+  ),
+  {
+    matched: true,
+    pendingTarget: null,
+    homeMode: 'espresso',
+    localProfileIndex: 2,
+    localHoverState: false,
+    selectedPourOverProfileId: null
+  }
+);
+
+// "keep" preserves the existing hover state.
+assert.deepEqual(
+  resolvePendingProfileSelection(
+    profiles,
+    {
+      homeMode: 'espresso',
+      localProfileIndex: 0,
+      localHoverState: false,
+      selectedPourOverProfileId: null
+    },
+    { id: 'profile-1', hover: 'keep' }
+  ),
+  {
+    matched: true,
+    pendingTarget: null,
+    homeMode: 'espresso',
+    localProfileIndex: 1,
+    localHoverState: false,
+    selectedPourOverProfileId: null
+  }
+);
+
+// Empty pending target is a no-op.
+assert.deepEqual(
+  resolvePendingProfileSelection(
+    profiles,
+    {
+      homeMode: 'new',
+      localProfileIndex: 2,
+      localHoverState: false,
+      selectedPourOverProfileId: null
+    },
+    null
+  ),
+  {
+    matched: false,
+    pendingTarget: null,
+    homeMode: 'new',
+    localProfileIndex: 2,
+    localHoverState: false,
+    selectedPourOverProfileId: null
+  }
+);
 
 console.log('Profile home selection regression tests passed.');

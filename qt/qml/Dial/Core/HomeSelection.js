@@ -68,6 +68,41 @@ function createDialProfileHover(option, profiles, pourOverProfileCount, type) {
     return id ? { id: id, from: "dial", type: type } : null
 }
 
+// Resolves a pending espresso profile selection once its id appears in `profiles`.
+// While waiting, currentState stays untouched so the home carousel does not flash to a
+// stale espresso card before a newly created or synced profile arrives from refetch().
+//   currentState: { homeMode, localProfileIndex, localHoverState, selectedPourOverProfileId }
+//   pendingTarget: { id, hover } | null  (hover: "focus" | "scroll" | "keep")
+function resolvePendingProfileSelection(profiles, currentState, pendingTarget) {
+    const state = {
+        homeMode: currentState && currentState.homeMode ? currentState.homeMode : "espresso",
+        localProfileIndex: currentState && typeof currentState.localProfileIndex === "number" ? currentState.localProfileIndex : 0,
+        localHoverState: !!(currentState && currentState.localHoverState),
+        selectedPourOverProfileId: currentState && currentState.selectedPourOverProfileId ? currentState.selectedPourOverProfileId : null
+    }
+    if (!pendingTarget || !pendingTarget.id) {
+        return Object.assign({ matched: false, pendingTarget: null }, state)
+    }
+    const list = Array.isArray(profiles) ? profiles : []
+    const targetId = String(pendingTarget.id)
+    const hover = pendingTarget.hover || "keep"
+    const profileIndex = list.findIndex(profile => profile && profile.id === targetId)
+    if (profileIndex === -1) {
+        return Object.assign({ matched: false, pendingTarget: { id: targetId, hover: hover } }, state)
+    }
+    let nextHover = state.localHoverState
+    if (hover === "focus") nextHover = true
+    else if (hover === "scroll") nextHover = false
+    return {
+        matched: true,
+        pendingTarget: null,
+        homeMode: "espresso",
+        localProfileIndex: profileIndex,
+        localHoverState: nextHover,
+        selectedPourOverProfileId: null
+    }
+}
+
 // Split a multi-word title into two balanced lines with similar character counts so
 // wrapped titles avoid single-word widows and keep a narrower top line inside the round bezel.
 function balanceTitleTwoLines(text, maxLineChars) {
