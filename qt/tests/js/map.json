@@ -53,5 +53,8 @@
   "qt/tests/js/defaultProfilesPicker.test.mts": {
     "../../qml/Dial/Core/DefaultProfilesLogic": "Core/DefaultProfilesLogic.js"
   },
+  "qt/tests/js/settingMinimum.test.mts": {
+    "../../qml/Dial/screens/profile/SettingMinimum": "screens/profile/SettingMinimum.js"
+  },
   "qt/tests/js/bubbleLoop.test.mjs": {}
 }

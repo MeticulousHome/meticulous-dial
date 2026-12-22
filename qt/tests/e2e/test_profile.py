@@ -359,6 +359,41 @@ def test_a_flow_variable_steps_by_a_tenth(screen, backend):
     screen.wait_for_route("pressetSettings")
 
 
+def test_a_variable_of_a_piston_position_curve_stops_at_its_minimum(screen, backend, cleanup):
+    """Regression: turning down the pressure of a stage that follows the piston position reached 0 bar, which
+    the backend refuses (at 0 the piston stops and the shot hangs), and the edit was lost.
+    Expected: 0.1 bar, meticulous-backend PISTON_POSITION_MINIMUM_SETPOINT, on the gauge and once saved.
+    Catches: SettingMinimum.js not used by SettingNumerical, or given another setting than the one on screen."""
+    profile = default_profile(backend)
+    profile.update(id=str(uuid.uuid4()), name=f"Spring {uuid.uuid4().hex[:6]}")
+    profile["variables"] = [{"name": "Low", "key": "pressure_low", "type": "pressure", "value": 0.4}]
+    profile["stages"] = [{
+        "name": "Spring Stroke", "key": "spring_1", "type": "pressure",
+        "dynamics": {"points": [[0, 6], [20, "$pressure_low"]], "over": "piston_position",
+                     "interpolation": "linear"},
+        "exit_triggers": [{"type": "time", "value": 60, "relative": True, "comparison": ">="}],
+        "limits": [],
+    }]
+    save_profile(backend, profile)
+    open_profile(screen, profile)
+    screen.focus("Low")
+    screen.controls.push()
+    screen.wait_for_route("pressure")
+    screen.controls.turn(-6)
+    assert screen.probe("value") == pytest.approx(0.1)
+    screen.controls.push()
+    screen.wait_for_route("pressetSettings")
+    screen.select("Save")
+    screen.wait_for_home()
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        value = profiles_by_id(backend)[profile["id"]]["variables"][0]["value"]
+        if value != 0.4:
+            break
+        time.sleep(0.1)
+    assert value == pytest.approx(0.1)
+
+
 def test_a_new_name_typed_on_the_keyboard_is_saved(screen, backend, cleanup):
     """CircleKeyboard on the name: backspace, letters (the first one capitalized on an empty text), ok."""
     before = set(profiles_by_id(backend))
