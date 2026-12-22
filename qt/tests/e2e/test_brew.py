@@ -500,6 +500,42 @@ def test_brew_complete_goes_home_at_idle_unless_the_knob_turned(screen, machine)
     screen.wait_for_route("profileHome")
 
 
+def test_the_purge_graph_stays_with_the_brewed_profile(screen, machine, backend):
+    """Protects: the graph shown during the purge is the brewed profile's, whatever the app does to the
+    catalog meanwhile. Without it a profile saved from the phone mid-brew took the graph: another
+    profile's shot, or "Not historicial shot available for this profile".
+
+    Expected: the graph's profile is Profiles.lastProfile (GET /api/v1/profile/last, what the machine
+    loaded), as in ManualMode.activeProfile, and not the home's selection. Two ways the selection moves
+    during a brew: a "profile" event (Profiles.onProfileEvent) and the carousel itself.
+    """
+    brewed, other = a_profile(backend), a_profile(backend)
+    try:
+        js(screen, "Profiles.refetch(); 'ok'")
+        index = "Profiles.mergedProfiles.findIndex(p => p.id === '%s')"
+        wait_for(lambda: all(int(js(screen, index % p["id"])) >= 0 for p in (brewed, other)), 10,
+                 "both profiles in the list")
+        js(screen, f"Profiles.setLocalProfileIndex({index % brewed['id']}); 'ok'")
+
+        machine.status(name="Infusion", extracting=True, sensors={"p": 9, "t": 90})
+        screen.wait_for_route("barometer")
+        js(screen, f"Backend.onProfile({{ change: 'update', profile_id: '{other['id']}' }}); 'ok'")
+        assert js(screen, "Profiles.localProfile.id") == brewed["id"], "a profile event moved the selection mid-brew"
+
+        machine.status(name="remove cup", extracting=True, sensors={"w": 36, "t": 90})
+        screen.wait_for_route("brewComplete")
+        machine.status(name="purge", extracting=False, sensors={"w": 36, "t": 90})
+        wait_for(lambda: screen.probe("showPlot"), 5, "the graph of the purge")
+        time.sleep(1.0)  # the status change fetched the backend's last profile (as in manual_brew)
+        js(screen, f"Profiles.lastProfile = {{ load_time: 0, profile: {{ id: '{brewed['id']}', name: 'Brewed' }} }}; 'ok'")
+        js(screen, f"Profiles.setLocalProfileIndex({index % other['id']}); 'ok'")
+        assert js(screen, "Profiles.localProfile.id") == other["id"]
+        assert js(screen, f"{_FIND_GRAPH}.profile.id") == brewed["id"], "the graph followed the carousel"
+    finally:
+        for profile in (brewed, other):
+            backend.request("DELETE", f"/api/v1/profile/delete/{profile['id']}")
+
+
 # ---- heating timeout
 
 
