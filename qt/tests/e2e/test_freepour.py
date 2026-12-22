@@ -535,6 +535,110 @@ def test_a_guided_pour_over_without_a_selection_goes_home(screen):
     screen.wait_for_route("profileHome", timeout_s=5)
 
 
+def test_unattended_free_pour_history_returns_home_and_allows_sleep(screen):
+    """1. Regression prevented: an unattended Pour Over history chart strands the Dial awake forever.
+    2. Expected value source: PourOverIdle.POST_BREW_EXIT_TIMEOUT_MS (120000 ms) and Idle.forceIdle().
+    3. Bug caught: removing the post-brew exit timer, knob-turn activity reset, or Idle handler fails here."""
+    screen.wait_for_home()
+    screen.c.call({"cmd": "screen", "name": "freePourHistory"})
+    screen.wait_for_route("freePourHistory")
+    assert screen.probe("historyExitTimeoutMs") == 120000
+
+    # Shorten timeout and verify knob activity postpones auto-exit.
+    ev(screen, "router.current.item.exitTimeoutMs = 2000")
+    time.sleep(1.2)
+    screen.controls.right()
+    time.sleep(1.2)
+    assert screen.route() == "freePourHistory"
+    screen.wait_for_route("profileHome", timeout_s=4)
+
+    # Forced sleep (or expired Idle timer) exits history straight to the sleep clock.
+    screen.c.call({"cmd": "screen", "name": "freePourHistory"})
+    screen.wait_for_route("freePourHistory")
+    ev(screen, "Idle.forceIdle()")
+    screen.wait_for_route("idle", timeout_s=3)
+    ev(screen, "Idle.resetTimer()")
+    screen.wait_for_route("profileHome", timeout_s=3)
+
+
+def test_unattended_pour_over_setup_exits_to_sleep_on_idle(screen):
+    """1. Regression prevented: an untouched Pour Over setup or setup editor screen blocks Dial sleep.
+    2. Expected value source: PourOverIdle.canLeaveLegacyOnIdle for the setup stages and PourOverSetupEditorScreen.
+    3. Bug caught: reverting FreePourScreen's legacy keep-awake guard or Idle.isIdle exit handlers fails here."""
+    screen.wait_for_home()
+    screen.c.call({"cmd": "screen", "name": "pourOverSetupEditor"})
+    screen.wait_for_route("pourOverSetupEditor")
+    ev(screen, "Idle.forceIdle()")
+    screen.wait_for_route("idle", timeout_s=3)
+    ev(screen, "Idle.resetTimer()")
+    screen.wait_for_route("profileHome", timeout_s=3)
+
+    scale = open_free_pour(screen)
+    ev(screen, "Idle.forceIdle()")
+    screen.wait_for_route("idle", timeout_s=3)
+    ev(screen, "Idle.resetTimer()")
+    screen.wait_for_route("profileHome", timeout_s=3)
+    assert scale is not None
+
+
+def live_session(stage, weight_g=300.0):
+    """A `pour_over` event as the backend sends it (PourOverLiveState in pour_over_session.rs)."""
+    return json.dumps({"active": stage != "idle", "stage": stage, "mode": "free_pour", "weightG": weight_g,
+                       "elapsedMs": 60000, "flowGps": 0, "doseG": 15, "pours": [], "pourTargets": []})
+
+
+def no_live_session(screen, backend):
+    """The home with no Pour Over session left by another test: a session already live does not open the screen."""
+    screen.wait_for_home()
+    backend.post("/api/v2/pour-over/session/abort", {})
+    deadline = time.monotonic() + 5
+    while ev(screen, "PourOverSession.active") != "false":
+        assert time.monotonic() < deadline, "the Dial still follows a Pour Over session"
+        time.sleep(0.1)
+
+
+def test_the_backend_ends_an_untouched_setup_and_the_dial_sleeps(screen, backend):
+    """1. Regression prevented: the Dial discards a setup someone is still doing from the app, because its own
+       idle timer decides instead of the backend; or it stays lit once the backend ended the session.
+    2. Expected value source: the session the backend reports; only its `idle` stage takes the Dial home.
+    3. Bug caught: aborting the session from PourOverV2Screen on Idle.isIdle, or not going home on `idle`."""
+    no_live_session(screen, backend)
+    status, _ = backend.post("/api/v2/pour-over/session/start", {"mode": "free_pour", "doseG": 15})
+    assert status == 200
+    screen.wait_for_route("freePour")
+    wait_probe(screen, "freePourV2Active", True)
+
+    ev(screen, "Idle.forceIdle()")
+    time.sleep(1)
+    assert screen.route() == "freePour"
+    assert backend.get("/api/v2/pour-over/session")[1]["stage"] == "waiting_for_rig"
+
+    backend.post("/api/v2/pour-over/session/abort", {})
+    screen.wait_for_route("idle", timeout_s=3)
+    ev(screen, "Idle.resetTimer()")
+    screen.wait_for_route("profileHome", timeout_s=3)
+
+
+def test_a_brew_the_backend_finishes_shows_its_chart(screen, backend):
+    """1. Regression prevented: a brew the backend finishes because nobody came back leaves the Dial lit on
+       the Pour Over screen, or the Dial leaves a brew that is still open.
+    2. Expected value source: the `waiting` and `result` stages of the backend's `pour_over` event.
+    3. Bug caught: PourOverV2Screen leaving on Idle.isIdle in a started brew, or not following `result`."""
+    no_live_session(screen, backend)
+    ev(screen, "PourOverSession.applyLiveState(%s)" % live_session("waiting", 480.0))
+    screen.wait_for_route("freePour")
+    ev(screen, "Idle.forceIdle()")
+    time.sleep(1)
+    assert screen.route() == "freePour"
+
+    # The backend sends the open brew all the time, which keeps the screen on until it ends it.
+    ev(screen, "PourOverSession.applyLiveState(%s)" % live_session("waiting", 480.0))
+    assert ev(screen, "Idle.isIdle") == "false"
+    ev(screen, "PourOverSession.applyLiveState(%s)" % live_session("result", 480.0))
+    screen.wait_for_route("freePourHistory", timeout_s=3)
+    ev(screen, "PourOverSession.applyLiveState(%s)" % live_session("idle", 0.0))
+
+
 # ---- manual mode
 
 def open_manual_setup_directly(screen):

@@ -19,6 +19,7 @@ import "SetupFlow.js" as Setup
 import "Profile.js" as Defaults
 import "Logging.js" as Log
 import "DialRingGeometry.js" as RingGeo
+import "../../Core/PourOverIdle.js" as PourOverIdle
 
 Item {
     id: screen
@@ -35,6 +36,8 @@ Item {
     readonly property int maxBrewDurationMs: 10 * 60 * 1000
     readonly property int maxPours: 5
     readonly property int tareConfirmTimeoutMs: 5000
+    property int postBrewExitTimeoutMs: PourOverIdle.POST_BREW_EXIT_TIMEOUT_MS
+    property real _lastLegacyIdleWeightG: -999
 
     // state.stats.sensors.w || 0 and .g || 0
     readonly property real weight: testScale ? (Number(testScale.w) || 0) : (Stats.sensors.w || 0)
@@ -73,6 +76,7 @@ Item {
     readonly property var dialProbe_freePourResult: result
     readonly property int dialProbe_freePourPours: useV2 && PourOverSession.state && PourOverSession.state.pours ? PourOverSession.state.pours.length : pours.length
     readonly property bool dialProbe_freePourV2Active: useV2
+    readonly property int dialProbe_freePourExitTimeoutMs: postBrewExitTimeoutMs
 
     function isSetupStage(s) { return s === "server" || s === "brewer" || s === "coffee" }
     function stepForStage(s) {
@@ -188,6 +192,19 @@ Item {
         if (previous === next) return
         Log.logFreePour("stage_changed", { runId: runId, from: previous, to: next })
         stage = next
+        if (!useV2 && !PourOverIdle.isPostBrewStage(next)) {
+            _lastLegacyIdleWeightG = weight
+            Idle.resetTimer()
+        }
+        checkLegacyIdleExit()
+    }
+
+    function checkLegacyIdleExit() {
+        if (useV2 || !Idle.isIdle) return
+        if (!PourOverIdle.canLeaveLegacyOnIdle(stage)) return
+        Log.logFreePour("exited", { runId: runId, source: "idle", stage: stage })
+        Nav.closeBubble()
+        Nav.setScreen("profileHome")
     }
 
     function enterSetupReview(returnStage, direction) {
@@ -402,12 +419,31 @@ Item {
         }
     }
 
-    // ---- keep the Dial awake during a brew
+    // ---- keep the Dial awake only during an active legacy brew
+    // In V2 mode PourOverSession resets the idle timer from the live state, so an untouched
+    // setup or a finished brew lets the Dial sleep.
     Timer {
         interval: 60000
         repeat: true
-        running: true
+        running: PourOverIdle.shouldKeepLegacyScreenAwake(screen.useV2, screen.stage)
         onTriggered: Idle.resetTimer()
+    }
+
+    Connections {
+        target: Idle
+        function onIsIdleChanged() { screen.checkLegacyIdleExit() }
+    }
+
+    function trackLegacyPreBrewWeightActivity() {
+        if (useV2 || !PourOverIdle.isLegacySetupStage(stage)) return
+        if (_lastLegacyIdleWeightG === -999) {
+            _lastLegacyIdleWeightG = weight
+            return
+        }
+        if (Math.abs(weight - _lastLegacyIdleWeightG) >= PourOverIdle.IDLE_ACTIVITY_DELTA_G) {
+            _lastLegacyIdleWeightG = weight
+            Idle.resetTimer()
+        }
     }
 
     // ---- the brew loop, every 100 ms
@@ -583,7 +619,10 @@ Item {
     function scheduleEffects() { if (r) Qt.callLater(runEffects) }
     onStageChanged: scheduleEffects()
     onStableChanged: scheduleEffects()
-    onWeightChanged: scheduleEffects()
+    onWeightChanged: {
+        trackLegacyPreBrewWeightActivity()
+        scheduleEffects()
+    }
     onSetupStatusChanged: scheduleEffects()
     onPourCueChanged: scheduleEffects()
     onActiveTargetNumberChanged: scheduleEffects()
@@ -698,6 +737,18 @@ Item {
         }
     }
 
+    Timer {
+        id: postBrewExitTimeout
+        interval: screen.postBrewExitTimeoutMs
+        running: !screen.useV2 && PourOverIdle.isPostBrewStage(screen.stage) && !Nav.bubbleInterceptsGesture
+        repeat: false
+        onTriggered: {
+            Log.logFreePour("exited", { runId: screen.runId, source: "timeout", stage: screen.stage })
+            Nav.closeBubble()
+            Nav.setScreen("profileHome")
+        }
+    }
+
     // ---- gestures
     GestureHandler {
         enabled: !Nav.bubbleInterceptsGesture && !screen.useV2
@@ -708,8 +759,14 @@ Item {
             Nav.setScreen("profileHome")
         }
         onContext: Log.logFreePour("context_opened", { runId: screen.runId, stage: screen.stage })
-        onTurnLeft: screen.handleTurn("left")
-        onTurnRight: screen.handleTurn("right")
+        onTurnLeft: {
+            if (postBrewExitTimeout.running) postBrewExitTimeout.restart()
+            screen.handleTurn("left")
+        }
+        onTurnRight: {
+            if (postBrewExitTimeout.running) postBrewExitTimeout.restart()
+            screen.handleTurn("right")
+        }
     }
 
     function handleClick() {
