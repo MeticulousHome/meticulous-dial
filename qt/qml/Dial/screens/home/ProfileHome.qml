@@ -169,6 +169,7 @@ Item {
     }
     function moveActiveOption(next) {
         if (next === activeOption) return
+        Profiles.clearPendingProfileTarget()
         selectHomeOption(next)
         emitProfileHover(next, "scroll")
     }

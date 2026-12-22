@@ -35,7 +35,7 @@ QtObject {
     property var selectedPourOverProfileId: null
     readonly property bool limitedAccess: BackendSettings.limitedAccess
 
-    property var _profileIdToFind: null
+    property var _pendingProfileTarget: null
     property bool _hasJustHandledProfileEvent: false
     property string _mergedJson: "[]"
 
@@ -150,9 +150,16 @@ QtObject {
     }
 
     // ---- profile mutations (useSavePreset / useDeletePreset)
-    function saveProfile(profile) {
-        return Api.saveProfile(profile).then(data => { console.log("Profile added successfully."); return data })
-            .catch(error => { console.error("Error adding profile:", error && error.message ? error.message : error); throw error })
+    function saveProfile(profile, options) {
+        const selectOnCreate = !!(options && options.selectOnCreate)
+        return Api.saveProfile(profile).then(data => {
+            console.log("Profile added successfully.")
+            if (selectOnCreate) {
+                const savedId = (data && data.profile && data.profile.id) || (profile && profile.id) || ""
+                if (savedId) focusCreatedProfile(savedId)
+            }
+            return data
+        }).catch(error => { console.error("Error adding profile:", error && error.message ? error.message : error); throw error })
     }
     function deleteProfile(id) {
         return Api.deleteProfile(id).then(data => { console.log("Profile deleted successfully."); return data })
@@ -181,10 +188,53 @@ QtObject {
         _onIndexOrProfilesChanged()
     }
 
+    function clearPendingProfileTarget() {
+        _pendingProfileTarget = null
+    }
+
+    function _applyResolvedSelection(result) {
+        _pendingProfileTarget = result.pendingTarget
+        if (!result.matched) return false
+        // Update index and profile before homeMode so activeOption moves directly to the target card
+        // without a transient jump to the previous espresso index, and switch homeMode before clearing
+        // selectedPourOverProfileId so _reconcilePourOver() sees espresso mode.
+        localProfileIndex = result.localProfileIndex
+        localProfile = mergedProfiles[result.localProfileIndex] || null
+        homeMode = result.homeMode
+        selectedPourOverProfileId = result.selectedPourOverProfileId
+        localHoverState = result.localHoverState
+        return true
+    }
+
+    function _focusEspressoProfile(profileId, hover) {
+        if (!profileId) return
+        const result = HomeSelection.resolvePendingProfileSelection(
+            mergedProfiles || [],
+            {
+                homeMode: homeMode,
+                localProfileIndex: localProfileIndex,
+                localHoverState: localHoverState,
+                selectedPourOverProfileId: selectedPourOverProfileId
+            },
+            { id: profileId, hover: hover || "keep" }
+        )
+        _applyResolvedSelection(result)
+    }
+
+    function focusCreatedProfile(profileId) {
+        if (!profileId) return
+        _hasJustHandledProfileEvent = true
+        _focusEspressoProfile(profileId, "focus")
+        refetch()
+    }
+
     // "If the last profile changes scroll to the last profile"
     function _onMergedProfilesChanged() {
         if (_hasJustHandledProfileEvent) {
             _hasJustHandledProfileEvent = false
+            return
+        }
+        if (_pendingProfileTarget && mergedProfiles && mergedProfiles.some(p => p && p.id === _pendingProfileTarget.id)) {
             return
         }
         if (!mergedProfiles || mergedProfiles.length === 0) return
@@ -202,14 +252,18 @@ QtObject {
     // "If the profile index changes, update the local profile"
     function _onIndexOrProfilesChanged() {
         if (!mergedProfiles) return
-        if (_profileIdToFind) {
-            const profileIndex = mergedProfiles.findIndex(p => p.id === _profileIdToFind)
-            if (profileIndex !== -1) {
-                _profileIdToFind = null
-                localProfileIndex = profileIndex
-                localProfile = mergedProfiles[profileIndex]
-                return
-            }
+        if (_pendingProfileTarget) {
+            const result = HomeSelection.resolvePendingProfileSelection(
+                mergedProfiles,
+                {
+                    homeMode: homeMode,
+                    localProfileIndex: localProfileIndex,
+                    localHoverState: localHoverState,
+                    selectedPourOverProfileId: selectedPourOverProfileId
+                },
+                _pendingProfileTarget
+            )
+            if (_applyResolvedSelection(result)) return
         }
         if (localProfileIndex > mergedProfiles.length) {
             localProfileIndex = mergedProfiles.length
@@ -234,12 +288,9 @@ QtObject {
         refetch()
         _eventRefetch.restart()
         _hasJustHandledProfileEvent = event.change !== "load"
-        if (!mergedProfiles || mergedProfiles.length === 0) {
-            console.error("No profiles available")
-            return
-        }
         const profileId = event.profile_id || ""
-        const index = mergedProfiles.findIndex(p => p.id === profileId)
+        const list = mergedProfiles || []
+        const index = list.findIndex(p => p.id === profileId)
         // Community remote sync: never interrupt an active brew or non-home
         // screen, but when idle on the home carousel glide cleanly to the
         // updated profile so the user sees what changed right under the toast.
@@ -263,20 +314,17 @@ QtObject {
                     const po = pourOverProfiles.find(p => p.id === profileId)
                     if (!updatedName && po && po.name) updatedName = po.name
                     if (isIdleHome && profileId) {
+                        _pendingProfileTarget = null
                         localHoverState = false
                         homeMode = "pour_over_profile"
                         selectedPourOverProfileId = profileId
                     }
                 } else {
-                    if (!updatedName && index !== -1 && mergedProfiles[index] && mergedProfiles[index].name) {
-                        updatedName = mergedProfiles[index].name
+                    if (!updatedName && index !== -1 && list[index] && list[index].name) {
+                        updatedName = list[index].name
                     }
                     if (isIdleHome && profileId) {
-                        localHoverState = false
-                        homeMode = "espresso"
-                        selectedPourOverProfileId = null
-                        if (index !== -1) localProfileIndex = index
-                        else _profileIdToFind = profileId
+                        _focusEspressoProfile(profileId, "scroll")
                     }
                 }
                 if (isIdleHome) communityProfileUpdated(updatedName)
@@ -284,10 +332,12 @@ QtObject {
             return
         }
         switch (event.change) {
-        case "update":
         case "create":
+            if (profileId) _focusEspressoProfile(profileId, "focus")
+            break
+        case "update":
             if (index !== -1) localProfileIndex = index
-            else _profileIdToFind = profileId
+            else if (profileId) _focusEspressoProfile(profileId, "keep")
             break
         case "delete":
             if (index !== -1 && index < localProfileIndex) localProfileIndex = Math.max(localProfileIndex - 1, 0)
@@ -299,16 +349,20 @@ QtObject {
     function onProfileHover(type, profileId) {
         const poMatch = pourOverProfiles.find(p => p.id === profileId)
         if (poMatch) {
+            _pendingProfileTarget = null
             localHoverState = false
             homeMode = "pour_over_profile"
             selectedPourOverProfileId = profileId
             return
         }
-        localHoverState = type === "focus"
-        homeMode = "espresso"
-        selectedPourOverProfileId = null
-        _profileIdToFind = profileId
-        _onIndexOrProfilesChanged()
+        if (!profileId) {
+            _pendingProfileTarget = null
+            homeMode = "espresso"
+            selectedPourOverProfileId = null
+            localHoverState = type === "focus"
+            return
+        }
+        _focusEspressoProfile(profileId, type === "focus" ? "focus" : "scroll")
     }
 
     // reconcilePourOverCatalogSelection (homeSelection.ts), run by the home on catalog changes.
