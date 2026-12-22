@@ -7,8 +7,9 @@
 //   - connected: status, last upload, pending shots, retry state; Back, Pause / Resume uploads, Disconnect
 //     (with a confirmation: Cancel / Disconnect).
 //   - unavailable (and while the uploader does not exist in this build): "Community Unavailable".
-// Layout: .community-screen, a centred column (10 px apart, 7 px when connecting) in the 420 x 480 box with
-// 44 / 68 / 54 px padding (30 px at the bottom when connecting); it overflows evenly when too tall.
+// Layout: covers the full 480 x 480 circular display (shifted -60 px when inside Bubble's 420 px panel) so
+// the heading, subtitle, QR code, expiry countdown, and action pills sit dead-center at (240, 240) with
+// generous bezel clearance on all four corners.
 import QtQuick
 import Dial
 import Dial.Native
@@ -202,13 +203,13 @@ Item {
     readonly property string copy: mode === "disconnect" ? "Future uploads will stop. Shots already stored in Community will remain in your account."
                                  : mode === "connected-success" ? "New shots will be uploaded privately to your account."
                                  : unavailable && !connected ? "Automatic backup could not access its storage. Brewing and Espresso remain available. Restart the Dial after checking machine storage."
-                                 : !connected ? "Scan this secure code with your phone. It opens Community or helps you install the app."
+                                 : !connected ? "Cloud Sync. Brew Profiles. Friends."
                                  : ""
     readonly property string placeholderText: pairingExpired ? "Secure code expired"
                                             : enrollmentError ? "Could not create a secure code" : "Creating secure code..."
     readonly property string connectHint: pairingExpired ? "Choose Try again to create a new secure code."
-                                        : pairingUrl ? "Sign in, review private backup, then connect. Code expires in "
-                                                       + Math.floor(secondsLeft / 60) + ":" + String(secondsLeft % 60).padStart(2, "0") + "."
+                                        : pairingUrl ? "Expires in: "
+                                                       + Math.floor(secondsLeft / 60) + ":" + String(secondsLeft % 60).padStart(2, "0")
                                         : "Keep this screen open while Community prepares the connection."
     readonly property string errorText: mode === "connected-success" ? ""
                                       : unavailable && !connected && mode === "overview" ? readableError(status ? status.lastError : null)
@@ -216,184 +217,207 @@ Item {
     readonly property bool showQr: connecting && pairingUrl !== "" && !pairingExpired
 
     readonly property string dialProbe_communityMode: mode === "overview" ? (connected ? "connected" : unavailable ? "unavailable" : "connect") : mode
+    function dialProbe_qrGeometry() {
+        if (!qrCard.visible) return null
+        const p = qrCard.mapToItem(null, 0, 0)
+        return { x: p.x, y: p.y, width: qrCard.width, height: qrCard.height }
+    }
 
-    Item {
-        id: box
-        // padding 44 / 68 / 54 (30 at the bottom when connecting)
-        x: 68
-        y: 44
-        width: 420 - 136
-        height: 480 - 44 - (screen.connecting ? 30 : 54)
+    // Cover the full 480x480 circular display even when mounted inside Bubble's
+    // 420 px panel (offset +60 px), so the QR code and text stay dead-center at
+    // (240, 240) with no background screen peeking in on the left.
+    Rectangle {
+        id: backdrop
+        x: screen.inBubble ? -60 : 0
+        y: 0
+        width: Theme.viewport
+        height: Theme.viewport
+        color: Theme.bubble
 
-        Column {
-            id: column
-            width: box.width
-            y: (box.height - height) / 2
-            spacing: screen.connecting ? 7 : 10
+        Item {
+            id: box
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: screen.connecting ? 36 : 48
+            width: 340
+            height: parent.height - y * 2
 
-            Text {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: screen.title
-                color: "#e7e7e7"
-                font.family: Theme.fontRegular
-                font.pixelSize: 24
-            }
-            Text {
-                visible: text.length > 0
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: Math.min(parent.width, 340)
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: screen.copy
-                color: Qt.rgba(231 / 255, 231 / 255, 231 / 255, 0.7)
-                font.family: Theme.fontRegular
-                font.pixelSize: 15
-                lineHeight: 18.75
-                lineHeightMode: Text.FixedHeight
-            }
+            Column {
+                id: column
+                width: box.width
+                y: (box.height - height) / 2
+                spacing: screen.connecting ? 10 : 12
 
-            // .community-qr: white, 8 px radius, 10 px padding around the 256 px code (react-qr-code's
-            // default size: its width / height props do not resize it), 4.8 px of inline descent under it.
-            Rectangle {
-                visible: screen.showQr
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: 276
-                height: 280.8
-                radius: 8
-                color: "white"
-                QrCode {
-                    x: 10
-                    y: 10
-                    width: 256
-                    height: 256
-                    value: screen.pairingUrl
-                    level: "L"
+                Column {
+                    width: parent.width
+                    spacing: screen.connecting ? 4 : 8
+
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: screen.connecting ? 280 : parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
+                        text: screen.title
+                        color: "#e7e7e7"
+                        font.family: Theme.fontRegular
+                        font.pixelSize: screen.connecting ? 22 : 24
+                    }
+                    Text {
+                        visible: text.length > 0
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: screen.connecting ? 310 : Math.min(parent.width, 320)
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
+                        text: screen.copy
+                        color: Qt.rgba(231 / 255, 231 / 255, 231 / 255, 0.7)
+                        font.family: Theme.fontRegular
+                        font.pixelSize: 15
+                        lineHeight: 19
+                        lineHeightMode: Text.FixedHeight
+                    }
                 }
-            }
-            // .community-qr-placeholder
-            Rectangle {
-                visible: screen.connecting && !screen.showQr
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: 220
-                height: 220
-                radius: 8
-                color: "transparent"
-                border.width: 1
-                border.color: Qt.rgba(231 / 255, 231 / 255, 231 / 255, 0x55 / 255)
+
+                // Centered 200 px QR code inside a 228 x 228 white card (14 px quiet zone on all sides).
+                // Corners stay well inside the 480 px round display (r ≈ 165 px vs R = 240 px).
+                Rectangle {
+                    id: qrCard
+                    visible: screen.showQr
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: 228
+                    height: 228
+                    radius: 10
+                    color: "white"
+                    QrCode {
+                        x: 14
+                        y: 14
+                        width: 200
+                        height: 200
+                        value: screen.pairingUrl
+                        level: "L"
+                    }
+                }
+                // .community-qr-placeholder (compact so expired/error copy stays well inside the circle)
+                Rectangle {
+                    visible: screen.connecting && !screen.showQr
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: 180
+                    height: 180
+                    radius: 10
+                    color: "transparent"
+                    border.width: 1
+                    border.color: Qt.rgba(231 / 255, 231 / 255, 231 / 255, 0x55 / 255)
+                    Text {
+                        x: 18
+                        y: 18
+                        width: parent.width - 36
+                        height: parent.height - 36
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        wrapMode: Text.WordWrap
+                        text: screen.placeholderText
+                        color: Qt.rgba(231 / 255, 231 / 255, 231 / 255, 0xa6 / 255)
+                        font.family: Theme.fontRegular
+                        font.pixelSize: 15
+                        lineHeight: 18.75
+                        lineHeightMode: Text.FixedHeight
+                    }
+                }
                 Text {
-                    x: 24
-                    y: 24
-                    width: 172
-                    height: 172
+                    visible: screen.connecting
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: Math.min(parent.width, 320)
                     horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
                     wrapMode: Text.WordWrap
-                    text: screen.placeholderText
-                    color: Qt.rgba(231 / 255, 231 / 255, 231 / 255, 0xa6 / 255)
+                    text: screen.connectHint
+                    color: Qt.rgba(231 / 255, 231 / 255, 231 / 255, 0.7)
                     font.family: Theme.fontRegular
                     font.pixelSize: 15
-                    lineHeight: 18.75
+                    lineHeight: 19
                     lineHeightMode: Text.FixedHeight
                 }
-            }
-            Text {
-                visible: screen.connecting
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: Math.min(parent.width, 340)
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: screen.connectHint
-                color: Qt.rgba(231 / 255, 231 / 255, 231 / 255, 0.7)
-                font.family: Theme.fontRegular
-                font.pixelSize: 15
-                lineHeight: 18.75
-                lineHeightMode: Text.FixedHeight
-            }
 
-            // .community-status-grid: 300 px, columns "1fr auto" (the values start where the widest one
-            // fits at the right), 8 px between rows, 16 px between the columns, left-aligned.
-            Item {
-                id: grid
-                visible: screen.mode === "overview" && screen.connected
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: 300
-                height: 4 * rowHeight + 3 * 8
-                readonly property real rowHeight: statusValue.implicitHeight
-                readonly property real valueX: 300 - Math.max(statusValue.implicitWidth, lastValue.implicitWidth,
-                                                              pendingValue.implicitWidth, retryValue.implicitWidth)
-                component GridLabel: Text {
-                    color: Qt.rgba(231 / 255, 231 / 255, 231 / 255, 0x99 / 255)
-                    font.family: Theme.fontRegular
-                    font.pixelSize: 15
+                // .community-status-grid: 300 px, columns "1fr auto" (the values start where the widest one
+                // fits at the right), 8 px between rows, 16 px between the columns, left-aligned.
+                Item {
+                    id: grid
+                    visible: screen.mode === "overview" && screen.connected
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: 300
+                    height: 4 * rowHeight + 3 * 8
+                    readonly property real rowHeight: statusValue.implicitHeight
+                    readonly property real valueX: 300 - Math.max(statusValue.implicitWidth, lastValue.implicitWidth,
+                                                                  pendingValue.implicitWidth, retryValue.implicitWidth)
+                    component GridLabel: Text {
+                        color: Qt.rgba(231 / 255, 231 / 255, 231 / 255, 0x99 / 255)
+                        font.family: Theme.fontRegular
+                        font.pixelSize: 15
+                    }
+                    component GridValue: Text {
+                        x: grid.valueX
+                        color: "#e7e7e7"
+                        font.family: Theme.fontRegular
+                        font.pixelSize: 15
+                    }
+                    GridLabel { y: 0; text: "Status" }
+                    GridValue { id: statusValue; y: 0; text: screen.status && screen.status.paused ? "Upload paused" : "Connected" }
+                    GridLabel { y: grid.rowHeight + 8; text: "Last upload" }
+                    GridValue { id: lastValue; y: grid.rowHeight + 8; text: screen.formatTimestamp(screen.status ? screen.status.lastSuccessAt : null) }
+                    GridLabel { y: 2 * (grid.rowHeight + 8); text: "Pending" }
+                    GridValue { id: pendingValue; y: 2 * (grid.rowHeight + 8); text: screen.status ? String(screen.status.pendingCount) : "" }
+                    GridLabel { y: 3 * (grid.rowHeight + 8); text: "Retry state" }
+                    GridValue { id: retryValue; y: 3 * (grid.rowHeight + 8); text: screen.readableError(screen.status ? screen.status.lastError : null) }
                 }
-                component GridValue: Text {
-                    x: grid.valueX
-                    color: "#e7e7e7"
-                    font.family: Theme.fontRegular
-                    font.pixelSize: 15
-                }
-                GridLabel { y: 0; text: "Status" }
-                GridValue { id: statusValue; y: 0; text: screen.status && screen.status.paused ? "Upload paused" : "Connected" }
-                GridLabel { y: grid.rowHeight + 8; text: "Last upload" }
-                GridValue { id: lastValue; y: grid.rowHeight + 8; text: screen.formatTimestamp(screen.status ? screen.status.lastSuccessAt : null) }
-                GridLabel { y: 2 * (grid.rowHeight + 8); text: "Pending" }
-                GridValue { id: pendingValue; y: 2 * (grid.rowHeight + 8); text: screen.status ? String(screen.status.pendingCount) : "" }
-                GridLabel { y: 3 * (grid.rowHeight + 8); text: "Retry state" }
-                GridValue { id: retryValue; y: 3 * (grid.rowHeight + 8); text: screen.readableError(screen.status ? screen.status.lastError : null) }
-            }
 
-            // .community-actions: pills, 8 px apart, centred.
-            Row {
-                anchors.horizontalCenter: parent.horizontalCenter
-                spacing: 8
-                Repeater {
-                    model: screen.shownActions.length
-                    delegate: Rectangle {
-                        required property int index
-                        readonly property bool active: screen.mode === "connected-success" || index === screen.activeAction
-                        readonly property string label: screen.busy && active && screen.mode === "overview"
-                                                        ? "Working..." : screen.shownActions[index]
-                        width: Math.max(118, pillText.implicitWidth) + 24 + 2
-                        height: pillText.implicitHeight + 14 + 2
-                        radius: height / 2
-                        color: active ? "#e7e7e7" : "transparent"
-                        border.width: 1
-                        border.color: active ? "#e7e7e7" : Qt.rgba(231 / 255, 231 / 255, 231 / 255, 0x55 / 255)
-                        Text {
-                            id: pillText
-                            x: 13
-                            y: 8
-                            width: parent.width - 26
-                            horizontalAlignment: Text.AlignHCenter
-                            text: parent.label
-                            color: parent.active ? "#171717" : Qt.rgba(231 / 255, 231 / 255, 231 / 255, 0xa6 / 255)
-                            font.family: Theme.fontRegular
-                            font.pixelSize: 15
+                // .community-actions: pills, 8 px apart, centred.
+                Row {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: 8
+                    Repeater {
+                        model: screen.shownActions.length
+                        delegate: Rectangle {
+                            required property int index
+                            readonly property bool active: screen.mode === "connected-success" || index === screen.activeAction
+                            readonly property string label: screen.busy && active && screen.mode === "overview"
+                                                            ? "Working..." : screen.shownActions[index]
+                            width: Math.max(96, pillText.implicitWidth) + 24 + 2
+                            height: pillText.implicitHeight + 12 + 2
+                            radius: height / 2
+                            color: active ? "#e7e7e7" : "transparent"
+                            border.width: 1
+                            border.color: active ? "#e7e7e7" : Qt.rgba(231 / 255, 231 / 255, 231 / 255, 0x55 / 255)
+                            Text {
+                                id: pillText
+                                x: 13
+                                y: 7
+                                width: parent.width - 26
+                                horizontalAlignment: Text.AlignHCenter
+                                text: parent.label
+                                color: parent.active ? "#171717" : Qt.rgba(231 / 255, 231 / 255, 231 / 255, 0xa6 / 255)
+                                font.family: Theme.fontRegular
+                                font.pixelSize: 15
+                            }
                         }
                     }
                 }
-            }
 
-            // .community-error: 14 px margins above and below (the default <p> margins).
-            Item {
-                visible: screen.errorText.length > 0
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: errorLabel.width
-                height: errorLabel.height + 28
-                Text {
-                    id: errorLabel
-                    y: 14
-                    width: Math.min(implicitWidth, 320)
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.WordWrap
-                    text: screen.errorText
-                    color: "#ff7b70"
-                    font.family: Theme.fontRegular
-                    font.pixelSize: 14
-                    lineHeight: 17.5
-                    lineHeightMode: Text.FixedHeight
+                // .community-error: 14 px margins above and below (the default <p> margins).
+                Item {
+                    visible: screen.errorText.length > 0
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: errorLabel.width
+                    height: errorLabel.height + 28
+                    Text {
+                        id: errorLabel
+                        y: 14
+                        width: Math.min(implicitWidth, 260)
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
+                        text: screen.errorText
+                        color: "#ff7b70"
+                        font.family: Theme.fontRegular
+                        font.pixelSize: 14
+                        lineHeight: 17.5
+                        lineHeightMode: Text.FixedHeight
+                    }
                 }
             }
         }
