@@ -60,8 +60,4 @@ QtObject {
     function value(key, fallback) {
         return data && data[key] !== undefined ? data[key] : fallback
     }
-
-    // isLimitedAccess (espresso-api): the "factory" update channel puts the machine in limited access.
-    readonly property string limitedAccessChannel: "factory"
-    readonly property bool limitedAccess: !!(data && data.update_channel === limitedAccessChannel)
 }

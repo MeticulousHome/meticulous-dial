@@ -1,5 +1,5 @@
 // Advanced Settings (src/components/Settings/Advanced/Advanced.tsx), in the bubble: SSH (toggled here),
-// the display alignment screen, the update channel (hidden on a limited-access machine), the idle screen,
+// the display alignment screen, the update channel, the idle screen,
 // the root password (case kept), factory reset, the manufacturing options when the backend offers them
 // (GET /manufacturing answers 200, not 204), Back.
 import QtQuick
@@ -12,7 +12,6 @@ Item {
     property bool inBubble: false
 
     readonly property var settings: BackendSettings.data
-    readonly property bool limitedAccess: BackendSettings.limitedAccess
 
     readonly property var initialSettings: [
         { key: "ssh_enabled", label: "SSH" },
@@ -33,10 +32,9 @@ Item {
     }
 
     readonly property var options: {
-        const base = limitedAccess ? initialSettings.filter(i => i.key !== "set_update_channel") : initialSettings
         const s = settings
-        if (!s) return base
-        const formatted = base.map(item => {
+        if (!s) return initialSettings
+        const formatted = initialSettings.map(item => {
             let label = item.label
             if (item.key === "root_password") label = item.label + ": " + (SettingsStore.rootPassword || "*****")
             else {
