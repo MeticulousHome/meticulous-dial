@@ -139,6 +139,7 @@ QtObject {
         } else {
             _lastIdleStage = stageName
             if (wasLive && stageName === "idle" && (Nav.screen === "freePour" || Nav.screen === "guidedPourOver")) {
+                Nav.closeBubble()
                 Nav.setScreen("profileHome")
             }
         }

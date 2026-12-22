@@ -9,6 +9,7 @@ import QtQuick
 import Dial
 import Dial.Native
 import "DialRingGeometry.js" as Geo
+import "../../Core/PourOverIdle.js" as PourOverIdle
 
 Item {
     id: v2
@@ -21,6 +22,7 @@ Item {
     property real confirmRingProgress: 0
     property real draftDoseG: -1
     property int _doseSeq: 0
+    property int postBrewExitTimeoutMs: PourOverIdle.POST_BREW_EXIT_TIMEOUT_MS
 
     readonly property var session: PourOverSession.state
     readonly property var highlight: Geo.highlightById(PourOverSession.highlightColorId)
@@ -112,6 +114,7 @@ Item {
 
     readonly property string dialProbe_freePourStage: stage
     readonly property int dialProbe_freePourPours: session && Array.isArray(session.pours) ? session.pours.length : 0
+    readonly property int dialProbe_freePourExitTimeoutMs: postBrewExitTimeoutMs
 
     function handleAbort() {
         setupMenuOpen = false
@@ -119,15 +122,46 @@ Item {
         PourOverSession.abort().then(() => Nav.setScreen("profileHome"))
     }
 
+    // Only a finished brew leaves on its own. The backend ends an untouched setup and an abandoned
+    // brew, whoever started them, and the stage it reports brings the Dial home (PourOverSession).
+    function leaveResult() {
+        if (!PourOverIdle.isPostBrewStage(stage)) return
+        if (Nav.screen !== "freePour" && Nav.screen !== "guidedPourOver") return
+        Nav.closeBubble()
+        Nav.setScreen("profileHome")
+    }
+
+    function checkIdleExit() {
+        if (Idle.isIdle) leaveResult()
+    }
+
+    function markPostBrewActivity() {
+        if (postBrewExitTimeout.running) postBrewExitTimeout.restart()
+    }
+
     property string _prevStage: ""
 
     Component.onCompleted: {
         PourOverSession.v2ScreenActive = true
         _prevStage = stage
+        checkIdleExit()
     }
 
     Component.onDestruction: {
         PourOverSession.v2ScreenActive = false
+    }
+
+    Timer {
+        id: postBrewExitTimeout
+        interval: v2.postBrewExitTimeoutMs
+        running: PourOverIdle.isPostBrewStage(v2.stage) && !Nav.bubbleInterceptsGesture
+        repeat: false
+        onTriggered: v2.leaveResult()
+    }
+
+    Connections {
+        target: Idle
+        function onIsIdleChanged() { v2.checkIdleExit() }
     }
 
     onStageChanged: {
@@ -144,7 +178,9 @@ Item {
         // Automatically open the scrubbable Summary & Overview Chart only on a fresh brew finish.
         if (stage === "result" && wasBrewing && !setupMenuOpen) {
             Nav.setScreen("freePourHistory")
+            return
         }
+        checkIdleExit()
     }
 
     Connections {
@@ -166,6 +202,7 @@ Item {
         }
 
         onTurnLeft: {
+            v2.markPostBrewActivity()
             if (v2.setupMenuOpen) {
                 setupOverlay.handleTurn("left")
                 return
@@ -176,6 +213,7 @@ Item {
         }
 
         onTurnRight: {
+            v2.markPostBrewActivity()
             if (v2.setupMenuOpen) {
                 setupOverlay.handleTurn("right")
                 return

@@ -10,7 +10,20 @@ Item {
     anchors.fill: parent
     property bool transitioning: false
 
+    function checkIdleExit() {
+        if (!Idle.isIdle) return
+        PourOverSession.pendingEditorKey = ""
+        Nav.closeBubble()
+        Nav.setScreen("profileHome")
+    }
+
+    Connections {
+        target: Idle
+        function onIsIdleChanged() { screen.checkIdleExit() }
+    }
+
     Component.onCompleted: {
+        checkIdleExit()
         PourOverSession.refreshEquipment()
         overlay.open(PourOverSession.pendingEditorKey || "brewer", true)
     }
