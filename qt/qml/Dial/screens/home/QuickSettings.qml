@@ -267,7 +267,10 @@ Item {
                 break
             case "save_manual_brew":
                 ManualMode.savedManualBrewTime = Stats.profileTime
-                ManualMode.createProfileFromManualBrew().catch(error => {
+                ManualMode.createProfileFromManualBrew().then(data => {
+                    const savedId = data && data.profile && data.profile.id
+                    if (savedId) Profiles.focusCreatedProfile(savedId)
+                }).catch(error => {
                     console.error("Could not save the manual brew as a profile:", error && error.message ? error.message : error)
                     ManualMode.savedManualBrewTime = -1
                 })

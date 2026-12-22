@@ -188,15 +188,21 @@ def test_a_profile_created_on_the_dial_is_saved_with_what_was_set(screen, backen
     screen.go_to_card(profile["name"])
 
 
-@pytest.mark.xfail(
-    strict=False,
-    reason="as in meticulous-integration: ProfileContext handles the backend's `create` event to focus the "
-    "new profile (setProfileIdToFind), but the home may stay on the 'new' card",
-)
 def test_the_home_focuses_the_profile_just_made(screen, backend, cleanup):
+    """Protects: after adding a new profile from the Dial's "+" ("new") card, the home carousel leaves
+    the "new" card, scrolls to the newly created profile (at its own index even when another profile
+    exists), and selects (zooms) it so the user can brew it right away.
+
+    Expected values come from ProfileHome.qml (`dialProbe_activeCard`, `dialProbe_activeIndex`,
+    `dialProbe_cardSelected`) and the backend's `/api/v1/profile/list` order.
+    """
     a_profile(backend)  # the user already has one
     profile, _, _ = create_on_the_dial(screen, backend)
     assert wait_for_active_card(screen, profile["name"]) == profile["name"], screen.cards()
+    wait_until(lambda: screen.card_selected(), 5, "the newly added profile card to be selected")
+    _, listed = backend.get("/api/v1/profile/list")
+    expected_index = next(i for i, p in enumerate(listed) if p["id"] == profile["id"])
+    assert screen.active_index() == expected_index, (screen.active_index(), expected_index, screen.cards())
 
 
 def test_editing_a_profile_on_the_dial_saves_it_under_the_same_identity(screen, backend, cleanup):
