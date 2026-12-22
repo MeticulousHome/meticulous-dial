@@ -62,6 +62,27 @@ Prefer the lowest level that catches the bug: a journey takes minutes, a
 module test milliseconds. A journey that finds a bug sends a test down to the
 repository that fixes it.
 
+## Logic goes in the backend
+
+The Dial shows state and sends what the user does; the rules live in
+meticulous-backend. The Dial, the app and any other client talk to the same
+backend, so a rule there holds whoever started the action, and a rule here holds
+only while this screen is open.
+
+| Goes in the backend | Stays in the Dial |
+| --- | --- |
+| When a brew, a session or a job starts, ends, times out, is saved or is discarded | Which screen is shown, when it goes home and when the display sleeps |
+| Thresholds, detection and calculations whose result is stored or that another client also needs | Gestures, animation, layout, formatting and units |
+| Validation, defaults and what is written to disk | A value being edited, until it is sent |
+
+To decide, ask: if the user had started this from the app, should the same thing
+happen? If so, it is a rule and goes in the backend; the Dial follows the state
+the backend reports. A change that needs both is two pull requests on branches
+with the same name (next section).
+
+The legacy Free Pour flow, which runs the brew in the Dial, stays only for a
+backend without `/api/v2/pour-over`. Do not add rules to it.
+
 ## Changing what the Dial uses on the backend
 
 | You change                                                                         | Then                                                                                                                                                                                                          |
