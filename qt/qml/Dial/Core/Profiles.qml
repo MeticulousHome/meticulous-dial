@@ -33,7 +33,6 @@ QtObject {
     property bool profileStarting: false
     property string homeMode: "espresso"      // espresso | pour_over_profile | free_pour | new
     property var selectedPourOverProfileId: null
-    readonly property bool limitedAccess: BackendSettings.limitedAccess
 
     property var _profileIdToFind: null
     property bool _hasJustHandledProfileEvent: false

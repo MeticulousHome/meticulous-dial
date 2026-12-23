@@ -1,5 +1,5 @@
 // The home (src/components/ProfileHomeScreen): the carousel of espresso profiles, installed pour-over
-// profiles, Free Pour and "new" (or "unlock all features"), 178 px cards every 257 px with the active one
+// profiles, Free Pour and "new", 178 px cards every 257 px with the active one
 // centered (150 ms "ease"), the others at 30 % (300 ms), a 300 ms bounce on the neighbours of each step.
 // A push selects (zooms) the card; holding it 300 ms more fills the "Hold to start" ring (1 s ease-out)
 // and starts the profile (or opens Free Pour / the guided pour-over). Letting go winds the ring back and
@@ -37,7 +37,7 @@ Item {
         for (const p of Profiles.mergedProfiles) list.push({ kind: "espresso", profile: p, name: p.name || "" })
         for (const p of Profiles.pourOverProfiles) list.push({ kind: "pour_over", profile: p, name: p.name || "" })
         list.push({ kind: "free_pour", profile: null, name: "Free Pour" })
-        list.push({ kind: "new", profile: null, name: Profiles.limitedAccess ? "unlock all features" : "new" })
+        list.push({ kind: "new", profile: null, name: "new" })
         return list
     }
 
@@ -275,10 +275,6 @@ Item {
             const option = home.activeOption
             if (option === Profiles.newOptionIndex) {
                 if (!Device.isOnline) return
-                if (Profiles.limitedAccess) {
-                    Nav.setScreen("unlock")
-                    return
-                }
                 Profiles.refetchDefaults()
                 Nav.setScreen("defaultProfiles")
                 Nav.closeBubble()
@@ -443,8 +439,8 @@ Item {
                     Image {
                         visible: card.entry.kind === "new"
                         anchors.centerIn: parent
-                        source: Profiles.limitedAccess ? Theme.asset("icons/download.svg") : Theme.asset("icons/plus.svg")
-                        sourceSize: Profiles.limitedAccess ? Qt.size(130, 130) : Qt.size(166, 166)
+                        source: Theme.asset("icons/plus.svg")
+                        sourceSize: Qt.size(166, 166)
                     }
                     // LastLabel: "Last" under the card's right edge (a clock when temporary).
                     Row {

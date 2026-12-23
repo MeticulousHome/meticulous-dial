@@ -197,7 +197,7 @@ def test_every_waking_gesture_returns_to_the_screen_the_dial_slept_on(screen, bu
 def test_waking_returns_home_from_a_screen_that_does_not_count_as_previous(screen):
     """Protects: routes with ignoreAsPrevious (ready, notifications, idle, ...) never being the screen the
     Dial wakes up on: the home instead."""
-    go(screen, "unlock")
+    go(screen, "reportContactEmail")
     ev(screen.c, "Idle.forceIdle(); Nav.setScreen('idle')")
     screen.wait_for_route("idle")
     screen.controls.right()

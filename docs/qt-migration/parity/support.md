@@ -1,7 +1,7 @@
 # Parity: support group
 
 Reporting an issue (the bug report bubble, the contact email screen, the mobile app's dispatched reports),
-notifications, shot data sharing (the boot prompt and Help us improve) and the unlock screens. Checked side
+notifications, shot data sharing (the boot prompt and Help us improve) and the master calibration lock. Checked side
 by side with the React Dial's production build in headless Chromium (vite build against an emulated
 backend, driven with its keyboard listeners; markup of the notification and contact email steps injected
 with the real CSS where the flow could not be reached): positions match to a pixel or two, the shaped
@@ -10,7 +10,7 @@ explanation text line for line (see "Differences on purpose" for the font metric
 Files: `qt/qml/Dial/screens/support/` (BugReport, BugReportAnimation, BugReportOptions, ExplanationText,
 IssueDateCounter, GestureHints, ReportContactEmail, ShotDataSharingPrompt, HelpUsImprove, ShotDataSharingView,
 Pill, CssText; singletons ReportFlow, ReportApi, DispatchedReports; ReportLib.js; qmldir),
-`screens/notifications/Notification.qml`, `screens/misc/UnlockScreen.qml`, `screens/misc/UnlockMasterCalibration.qml`,
+`screens/notifications/Notification.qml`, `screens/misc/UnlockMasterCalibration.qml`,
 `assets/lottie/support-{collecting-data,collapsing-bridge,processing-submission,finished}.json`,
 `qt/tests/e2e/test_support.py`, the `tests/reportHandoff.test.mts` entry of `qt/tests/js/map.json`.
 
@@ -36,7 +36,6 @@ Pill, CssText; singletons ReportFlow, ReportApi, DispatchedReports; ReportLib.js
 | Notification screen: newest notification, image, one or several responses (neighbours behind, 300 ms ease, React's element reuse), scroll 50 px with scrollbar and fade, options disabled until the end | Notification.tsx, notification.css | notifications/Notification.qml | done | acknowledged over REST like React (404 counts as done); buttons in "Arial" like the browser's button default |
 | Shot data sharing boot prompt (tri-state, Thanks 4 s, error line, Saving...) | ShotDataSharingPrompt.tsx, ShotDataSharingView.tsx, ShotDataSharing.css | support/ShotDataSharingPrompt.qml, ShotDataSharingView.qml, Pill.qml | done | resolvePostReadyScreen is ReadyAnimation's (brew group) |
 | Help us improve (opt in / stop sharing, thanks / stopped 4 s, back to the menu) | HelpUsImprove.tsx | support/HelpUsImprove.qml | done | |
-| Unlock screen (complete-looking codes tried as typed, 403 remembered, ok forces, 200 → refetch settings and profiles → home) | UnlockScreen.tsx, api.ts unlockMachine | misc/UnlockScreen.qml | done | statuses 200 / 400 / 403 / 429 / 404 / 0 as api.ts maps them |
 | Master calibration lock (8888 → scale_master_calibration → home; cancel → manufacturing menu) | UnlockScreen.tsx UnlockMasterCalibration | misc/UnlockMasterCalibration.qml | done | |
 
 ## Differences on purpose

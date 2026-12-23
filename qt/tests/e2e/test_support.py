@@ -1,5 +1,5 @@
 """Support: reporting an issue, the contact email, the mobile app's dispatched reports, notifications,
-shot data sharing (boot prompt and Help us improve) and the unlock screens.
+shot data sharing (boot prompt and Help us improve) and the master calibration lock.
 
 Ported from meticulous-integration tests/test_dial_support.py and the first-boot prompt of
 tests/test_dial_01_first_boot.py; tests/reportHandoff.test.mts runs against ReportLib.js through
@@ -723,31 +723,7 @@ def test_a_single_response_notification_shows_one_button(screen):
     screen.wait_for_route("profileHome")
 
 
-# ---- unlock screens
-
-def test_the_unlock_screen_tries_complete_codes_and_remembers_a_rejected_one(screen, backend):
-    """Protects: UnlockScreen.tsx: a code that looks complete is tried as typed, a 403 is not tried again
-    until it changes, ok tries anyway, the master code unlocks and goes home (api.ts unlockMachine)."""
-    screen.c.call({"cmd": "screen", "name": "unlock"})
-    screen.wait_for_route("unlock")
-    _, info = backend.get("/api/v1/machine")
-    screen.wait_for_text(f"Unlock Code for S/N: {info['serial']}")
-    # A wrong code (not the serial's): typed, then typed again, then submitted.
-    serial = int(str(info["serial"]).strip() or 0)
-    wrong = "00000" if str((serial ^ 0xC0FFEE) % 99999) != "0" else "11111"
-    js(screen, f"router.current.item.tryUnlock('{wrong}', false), 1")
-    wait_for(lambda: screen.probe("unlockResult"), 10, "an answer")
-    assert screen.probe("unlockResult") == {"ok": False, "status": 403}
-    js(screen, "router.current.item.lastResult = null, 1")
-    js(screen, f"router.current.item.tryUnlock('{wrong}', false), 1")
-    time.sleep(1)
-    assert screen.probe("unlockResult") is None  # not tried again as typed
-    js(screen, f"router.current.item.tryUnlock('{wrong}', true), 1")
-    wait_for(lambda: screen.probe("unlockResult"), 10, "an answer")
-    assert screen.probe("unlockResult") == {"ok": False, "status": 403}
-    js(screen, "router.current.item.tryUnlock('MET', false), 1")
-    screen.wait_for_route("profileHome", timeout_s=10)
-
+# ---- master calibration lock
 
 def test_the_master_calibration_lock_ignores_wrong_codes_and_cancels_to_the_manufacturing_menu(screen):
     screen.c.call({"cmd": "screen", "name": "masterCalibrationLock"})

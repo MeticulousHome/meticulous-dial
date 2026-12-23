@@ -564,7 +564,7 @@ def test_community_unavailable_offers_only_back(screen, stand_in):
 # ---- Advanced Settings
 
 def test_advanced_settings_list_their_values(screen, backend):
-    """Protects: Advanced.tsx: SSH, the display alignment, the update channel (unless limited access), the
+    """Protects: Advanced.tsx: SSH, the display alignment, the update channel, the
     idle screen's short name, the root password (case kept), factory reset, the manufacturing options when
     the backend offers them, Back."""
     s = settings(backend)
@@ -574,9 +574,8 @@ def test_advanced_settings_list_their_values(screen, backend):
     open_advanced(screen)
     time.sleep(0.5)
     expected = ["SSH: " + ("ENABLED" if s["ssh_enabled"] else "DISABLED"), "Display Alignment Screen"]
-    if s.get("update_channel") != "factory":
-        expected.append(f"Update channel: {s['update_channel']}")
-    expected += [f"Select Idle Screen: {short.get(s['idle_screen'], 'undefined')}",
+    expected += [f"Update channel: {s['update_channel']}",
+                 f"Select Idle Screen: {short.get(s['idle_screen'], 'undefined')}",
                  f"ROOT PASSWORD: {pw['root_password']}", "Factory reset"]
     if status == 200:
         expected.append("Manufacturing Options")

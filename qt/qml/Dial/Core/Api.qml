@@ -141,7 +141,6 @@ QtObject {
     function getManufacturingMenuItems() { return request("GET", v + "/manufacturing", null, { withStatus: true }) }
     function updateManufacturingSettings(setting) { return post(v + "/manufacturing", setting) }
     function getDeviceInfo() { return get(v + "/machine") }
-    function unlockMachine(code) { return request("POST", v + "/machine/unlock", { code: code }, { withStatus: true }) }
     function setBrightness(brightness) { return post(v + "/machine/backlight", brightness) }
     function getOSStatus() { return get(v + "/machine/OS_update_status") }
     function getRootPassword() { return get(v + "/machine/root-password") }
