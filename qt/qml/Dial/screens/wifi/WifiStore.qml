@@ -48,7 +48,7 @@ QtObject {
 
     // getWifiStatus (getWiFiConfig)
     function getWifiStatus() {
-        return Api.getWiFiStatus().then(data => {
+        return Api.getWiFiStatus({ timeout: 15000, pool: "general" }).then(data => {
             if (_bodyFails(data)) {
                 console.error("Network error while fetching Network Config: ", data && data.error)
                 throw _fail("Network error while fetching Network Config.")

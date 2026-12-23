@@ -407,3 +407,53 @@ def test_home_can_start_with_a_stalled_wifi_poll_and_busy_shared_pool(isolated_d
     screen.wait_for_route("heating", timeout_s=4)
     assert backend.count(LOAD) == 1
     assert backend.count(START) == 1
+
+
+def test_general_pool_times_out_stalled_wifi_and_stays_isolated_from_start(isolated_dial):
+    """General timed GETs abort at their deadline and never block hold-to-start.
+
+    A stalled GET /api/v1/wifi/config on the general pool (used by Known Wifis,
+    Profiles, Settings, and OS status) rejects with timedOut=true instead of
+    spinning indefinitely, and filling the general pool with six stalled
+    requests cannot delay an isolated hold-to-start on profileHome.
+    """
+    screen, backend = isolated_dial
+    release_wifi = backend.block(WIFI)
+    release_blockers = backend.block(BLOCKER)
+
+    js(screen, 'router.objectName = ""; Api.getWiFiStatus({ timeout: 500, pool: "general" })'
+               '.catch(error => { router.objectName = JSON.stringify(error) }); "sent"')
+    result = json.loads(wait_for(lambda: js(screen, "router.objectName"), "general Wi-Fi timeout", 4))
+    assert result["status"] == 0
+    assert result["timedOut"] is True
+    assert backend.count(WIFI) == 1
+
+    # Occupy all six connections in the general pool and verify hold-to-start
+    # still uses its dedicated isolated manager without waiting.
+    js(screen, f'for (let i = 0; i < 6; ++i) Api.get("{BLOCKER}?gen=" + i, '
+               '{ timeout: 12000, pool: "general" }).catch(() => {})')
+    wait_for(lambda: backend.count(BLOCKER) == 6, "six stalled general-pool requests", 3)
+
+    screen.controls.hold(1.5)
+    screen.wait_for_route("heating", timeout_s=4)
+    assert backend.count(LOAD) == 1
+    assert backend.count(START) == 1
+
+    release_wifi.set()
+    release_blockers.set()
+
+
+def test_os_status_poll_deduplicates_while_in_flight(isolated_dial):
+    """Repeated refreshOSStatus calls share one in-flight request instead of piling up."""
+    screen, backend = isolated_dial
+    os_path = "/api/v1/machine/OS_update_status"
+    release_os = backend.block(os_path)
+    before = backend.count(os_path)
+
+    js(screen, "Device.refreshOSStatus(); Device.refreshOSStatus(); Device.refreshOSStatus(); 'ok'")
+    wait_for(lambda: backend.count(os_path) == before + 1, "one in-flight OS status request", 3)
+    time.sleep(0.3)
+    assert backend.count(os_path) == before + 1
+
+    release_os.set()
+    wait_for(lambda: js(screen, "Device._fetchingOSStatus") == "false", "OS status settles", 3)

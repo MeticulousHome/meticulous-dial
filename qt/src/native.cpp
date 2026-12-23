@@ -68,9 +68,13 @@ bool isHttpStatusError(int status, QNetworkReply::NetworkError error)
 } // namespace
 
 Native::Native(const Options &options, QObject *parent)
-    : QObject(parent), m_options(options), m_backendRequests(new QNetworkAccessManager(this))
+    : QObject(parent),
+      m_options(options),
+      m_backendRequests(new QNetworkAccessManager(this)),
+      m_generalRequests(new QNetworkAccessManager(this))
 {
     m_backendRequests->setProxy(QNetworkProxy::NoProxy);
+    m_generalRequests->setProxy(QNetworkProxy::NoProxy);
     m_clock.start();
     if (m_options.storagePath.isEmpty()) {
         const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
@@ -93,6 +97,19 @@ void Native::requestBackendWithTimeout(const QString &method, const QString &pat
                                        int timeoutMs, bool noReplay, const QJSValue &complete,
                                        const QString &wifiTraceId)
 {
+    sendTimedRequest(m_backendRequests, method, path, json, timeoutMs, noReplay, complete, wifiTraceId, false);
+}
+
+void Native::requestGeneralWithTimeout(const QString &method, const QString &path, const QString &json,
+                                       int timeoutMs, const QJSValue &complete, const QString &wifiTraceId)
+{
+    sendTimedRequest(m_generalRequests, method, path, json, timeoutMs, false, complete, wifiTraceId, true);
+}
+
+void Native::sendTimedRequest(QNetworkAccessManager *manager, const QString &method, const QString &path,
+                              const QString &json, int timeoutMs, bool noReplay, const QJSValue &complete,
+                              const QString &wifiTraceId, bool logTimeout)
+{
     // QML XMLHttpRequest.abort() can leave work in its HTTP pool. Keep these
     // requests separate and abort the QNetworkReply itself at the deadline.
     QUrl url = m_options.apiUrl;
@@ -100,17 +117,18 @@ void Native::requestBackendWithTimeout(const QString &method, const QString &pat
     if (prefix.endsWith(QLatin1Char('/')))
         prefix.chop(1);
     const QUrl resource(path);
-    url.setPath(prefix + resource.path());
+    const QString resourcePath = resource.path();
+    url.setPath(prefix + resourcePath);
     url.setQuery(resource.query());
     QNetworkRequest request(url);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
-    // Use one HTTP/1.1 pool for timed backend requests, including the non-rewindable start.
+    // Use HTTP/1.1 for timed backend requests, including the non-rewindable start.
     request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
     QNetworkReply *reply;
     if (method == QLatin1String("GET")) {
-        if (!wifiTraceId.isEmpty() && path == QLatin1String("/api/v1/wifi/config"))
+        if (!wifiTraceId.isEmpty() && resourcePath == QLatin1String("/api/v1/wifi/config"))
             request.setRawHeader("X-Meticulous-Wifi-Trace", wifiTraceId.toLatin1());
-        reply = m_backendRequests->get(request);
+        reply = manager->get(request);
     } else if (method == QLatin1String("POST")) {
         request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
         const QByteArray data = json.toUtf8();
@@ -118,10 +136,10 @@ void Native::requestBackendWithTimeout(const QString &method, const QString &pat
             request.setAttribute(QNetworkRequest::DoNotBufferUploadDataAttribute, true);
             request.setHeader(QNetworkRequest::ContentLengthHeader, data.size());
             auto *upload = new NonReplayableUpload(data);
-            reply = m_backendRequests->post(request, upload);
+            reply = manager->post(request, upload);
             upload->setParent(reply);
         } else {
-            reply = m_backendRequests->post(request, data);
+            reply = manager->post(request, data);
         }
     } else {
         complete.call({0, QString(), false});
@@ -132,13 +150,17 @@ void Native::requestBackendWithTimeout(const QString &method, const QString &pat
     timer->setSingleShot(true);
     timer->setTimerType(Qt::PreciseTimer);
     connect(timer, &QTimer::timeout, reply, &QNetworkReply::abort);
-    connect(reply, &QNetworkReply::finished, this, [reply, timer, complete] {
+    connect(reply, &QNetworkReply::finished, this, [reply, timer, complete, logTimeout, resourcePath, timeoutMs] {
         const bool deadlineElapsed = !timer->isActive();
         timer->stop();
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const QString body = reply->isOpen() ? QString::fromUtf8(reply->readAll()) : QString();
         const auto error = reply->error();
         const bool timedOut = deadlineElapsed && error == QNetworkReply::OperationCanceledError;
+        if (timedOut && logTimeout) {
+            qCWarning(lcDial) << "backend general request timed out path=" << resourcePath
+                              << "timeout_ms=" << timeoutMs;
+        }
         const bool httpResponse = error == QNetworkReply::NoError || isHttpStatusError(status, error);
         reply->deleteLater();
         complete.call({httpResponse ? status : 0, httpResponse ? body : QString(), timedOut});
