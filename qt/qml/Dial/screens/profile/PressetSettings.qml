@@ -67,6 +67,17 @@ Item {
         })
     }
 
+    // The backend refused the profile and says why (HTTP 400): show it, the changes are not saved.
+    function showSaveRejection(error) {
+        if (!error || error.status !== 400) return
+        Notifications.addOne({
+            id: "profile-save-rejected",
+            message: "Profile not saved\n\n" + error.message,
+            responses: ["Ok"],
+            timestamp: new Date().toISOString()
+        })
+    }
+
     GestureHandler {
         enabled: !Nav.bubbleInterceptsGesture
         onTurnLeft: Profiles.settingsIndex = Math.max(Profiles.settingsIndex - 1, 0)
@@ -77,7 +88,7 @@ Item {
             const key = String(setting.key || "")
             if (key === "save") {
                 const profile = Profiles.applySettingsToProfile(Object.assign({}, Profiles.settingsProfile), Profiles.settingsProfile.settings)
-                Profiles.saveProfile(profile).catch(() => {})
+                Profiles.saveProfile(profile).catch(showSaveRejection)
                 Nav.setScreen("profileHome")
             } else if (key === "discard") {
                 Nav.setScreen("profileHome")

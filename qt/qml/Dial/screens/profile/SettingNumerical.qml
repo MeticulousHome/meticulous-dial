@@ -1,9 +1,11 @@
 // A numerical setting of the profile being edited (src/components/SettingNumerical/SettingNumerical.tsx):
 // the gauge of Profiles.settingsProfile.settings[settingsIndex]; the knob steps it by the type's interval
-// (stopping only when it lands exactly on the maximum or the minimum, as in React), a push returns to the
-// editor. The route prop `type` picks the interval, the unit and the range.
+// (stopping when it lands exactly on the maximum, as in React, or at the minimum), a push returns to the
+// editor. The route prop `type` picks the interval, the unit and the range (SettingMinimum.js raises its
+// minimum for a variable that drives a curve over the piston position).
 import QtQuick
 import Dial
+import "SettingMinimum.js" as SettingMinimum
 
 Item {
     id: screen
@@ -39,8 +41,9 @@ Item {
         const index = Profiles.settingsIndex
         const currentSetting = prev.settings[index]
         const currentTotal = Number((currentSetting && currentSetting.value) || 0)
+        const minimum = SettingMinimum.settingMinimum(currentSetting, prev.stages, config.minValue || 0)
         if ((currentTotal === config.maxValue && gesture === "right")
-                || (currentTotal === (config.minValue || 0) && gesture === "left"))
+                || (currentTotal <= minimum && gesture === "left"))
             return
         const mTotal = currentTotal + (gesture === "left" ? -config.interval : config.interval)
         const value = type === "output" ? mTotal : roundPrecision(mTotal, 1)
