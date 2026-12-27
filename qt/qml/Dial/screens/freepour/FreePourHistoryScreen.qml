@@ -6,6 +6,7 @@ import QtQuick
 import Dial
 import Dial.Native
 import "Css.js" as Css
+import "DialRingGeometry.js" as Geo
 import "Format.js" as Format
 import "Logging.js" as Log
 import "../../Core/PourOverIdle.js" as PourOverIdle
@@ -15,9 +16,9 @@ Item {
     anchors.fill: parent
     property bool transitioning: false
 
-    readonly property int chartLeft: 68
+    readonly property int chartLeft: 70
     readonly property int chartTop: 108
-    readonly property int chartWidth: 344
+    readonly property int chartWidth: 340
     readonly property int chartHeight: 142
     readonly property int scrollStepMs: 5000
     readonly property int maxChartSamples: 1200
@@ -140,18 +141,26 @@ Item {
         visible: history.hasChart
 
         FpText {
-            y: 35
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 48
+            width: Geo.safeChordWidth(y, 26, false)
+            elide: Text.ElideRight
+            maximumLineCount: 1
             cssWeight: 650
-            font.pixelSize: 22
-            letterSpacingPx: 2
+            font.pixelSize: 21
+            letterSpacingPx: 1.4
             text: history.session ? String(history.session.recipe.profileName).toUpperCase() : ""
         }
         FpText {
-            y: 67
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 78
+            width: Geo.safeChordWidth(y, 20, false)
+            elide: Text.ElideRight
+            maximumLineCount: 1
             mono: true
-            font.pixelSize: 12
-            letterSpacingPx: 1.5
-            color: "#8d9694"
+            font.pixelSize: 13
+            letterSpacingPx: 1.2
+            color: "#A1A09E"
             text: {
                 const s = history.session
                 if (!s) return ""
@@ -267,7 +276,10 @@ Item {
             }
         }
         FpText {
+            anchors.horizontalCenter: parent.horizontalCenter
             y: 358
+            width: Geo.safeChordWidth(y, 20, false)
+            elide: Text.ElideRight
             cssWeight: 650
             font.pixelSize: 15
             letterSpacingPx: 2

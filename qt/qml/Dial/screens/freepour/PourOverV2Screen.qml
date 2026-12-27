@@ -33,6 +33,7 @@ Item {
     readonly property real liveFlowGps: Math.max(0, Number(session ? session.flowGps : 0))
     readonly property real doseG: draftDoseG > 0 ? draftDoseG : Number(session ? session.doseG : 15)
     readonly property real tempC: Math.round(Number(session ? session.temperatureC : 93))
+    readonly property var countdown: Geo.prePourCountdownState(session)
     readonly property bool prePourFlashing: Geo.isPrePourFlashing(session)
     readonly property string approachState: Geo.pourApproachState(session)
     readonly property real targetWaterG: {
@@ -319,40 +320,43 @@ Item {
     PourOverRing {
         id: outerRing
         visible: v2.stage !== "result" && !v2.setupMenuOpen
-        progressFraction: (v2.stage === "waiting_for_rig" || v2.stage === "weigh_coffee")
-            ? (v2.confirmingPreloadedDose ? v2.confirmRingProgress : v2.prepAutoArmProgress)
-            : v2.ringState.progressFraction
-        notches: v2.ringState.notches
-        progressColor: v2.highlight.color
-        passedNotchColor: v2.highlight.color
+        progressFraction: v2.countdown.active
+            ? v2.countdown.fraction
+            : (v2.stage === "waiting_for_rig" || v2.stage === "weigh_coffee")
+                ? (v2.confirmingPreloadedDose ? v2.confirmRingProgress : v2.prepAutoArmProgress)
+                : v2.ringState.progressFraction
+        notches: v2.countdown.active ? [] : v2.ringState.notches
+        progressColor: v2.countdown.active
+            ? (v2.countdown.dueNow ? "#7BEEBF" : "#FDC352")
+            : v2.highlight.color
+        passedNotchColor: v2.countdown.active
+            ? (v2.countdown.dueNow ? "#7BEEBF" : "#FDC352")
+            : v2.highlight.color
         activeNotchColor: v2.highlight.id === "gold" ? "#ffffff" : "#f59e0b"
     }
 
-    // 5-second bounded 1Hz pre-pour amber visual pulse (only when settled & next pour <= 5s away)
+    // High-visibility inner halo strictly inside the 222px ring (r=206 -> never clipped by bezel)
     Rectangle {
-        visible: v2.prePourFlashing && !v2.setupMenuOpen
+        visible: v2.countdown.active && !v2.setupMenuOpen
         anchors.centerIn: parent
-        width: 458
-        height: 458
-        radius: 229
+        width: 412
+        height: 412
+        radius: 206
         color: "transparent"
-        border.color: "#fbbf24"
-        border.width: 6
+        border.color: v2.countdown.dueNow ? "#7BEEBF" : "#FDC352"
+        border.width: 4
         opacity: 0.9
 
         SequentialAnimation on opacity {
-            running: v2.prePourFlashing && !v2.setupMenuOpen
+            running: v2.countdown.active && !v2.setupMenuOpen
             loops: Animation.Infinite
-            NumberAnimation { from: 0.95; to: 0.22; duration: 500; easing.type: Easing.InOutSine }
-            NumberAnimation { from: 0.22; to: 0.95; duration: 500; easing.type: Easing.InOutSine }
+            NumberAnimation { from: 0.95; to: 0.16; duration: 480; easing.type: Easing.InOutSine }
+            NumberAnimation { from: 0.16; to: 0.95; duration: 480; easing.type: Easing.InOutSine }
         }
     }
 
     // ---- 1. Ultra-Minimal Setup (`waiting_for_rig` | `weigh_coffee`)
-    // Zero boxes, zero colored borders, max 4 elements per OLED screen.
-    // Empty scale -> shows target dose (twist adjusts) + Context/Exit cues.
-    // Rig settled -> shows 0.0g · Add coffee · Press to confirm 15g (animates 0.0g -> 15g!).
-    // Coffee poured -> counts up live and auto-arms START BREW after 2s steady.
+    // Every element obeys Geo.safeChordWidth(y, h, true) so nothing ever touches the ring or bezel.
     Item {
         id: unifiedSetupView
         anchors.fill: parent
@@ -361,35 +365,37 @@ Item {
         readonly property bool hasCoffee: v2.prepRigSettled && v2.prepCoffeeG >= 0.5
         readonly property bool showCoffeeCount: v2.confirmingPreloadedDose || hasCoffee
 
-        // Single clean eyebrow (Profile · Temp)
+        // Single clean eyebrow (Profile · Temp) — strictly constrained to circular safe chord
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 54
-            width: 320
+            y: 66
+            width: Geo.safeChordWidth(y, 24, true)
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
+            maximumLineCount: 1
             text: (v2.isGuided ? String(v2.session.profileName || "POUR OVER").toUpperCase() : "FREE POUR") + " · " + v2.tempC + "°C"
             color: "#A1A09E"
             font.family: Theme.fontRegular
-            font.pixelSize: 20
+            font.pixelSize: 19
             font.weight: Font.DemiBold
-            font.letterSpacing: 1.6
+            font.letterSpacing: 1.0
         }
 
         // Quiet hairline active-brewer / auto-detected-brewer capsule (NavTitle DNA)
         Rectangle {
+            id: setupBrewerPill
             visible: v2.activeBrewerCapsuleText.length > 0 && !v2.prepSuspiciousHardware
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 86
-            height: 32
-            width: Math.min(310, setupBrewerRow.implicitWidth + 28)
-            radius: 16
+            y: 96
+            height: 30
+            readonly property int maxPillWidth: Geo.safeChordWidth(y, height, true)
+            width: Math.min(maxPillWidth, setupBrewerText.implicitWidth + (v2.hasDetectedBrewer ? 38 : 26))
+            radius: 15
             color: v2.hasDetectedBrewer ? "#0D1A15" : "#000000"
             border.color: "#5D5D5D"
             border.width: 1
 
             Row {
-                id: setupBrewerRow
                 anchors.centerIn: parent
                 spacing: 7
 
@@ -403,6 +409,8 @@ Item {
                 }
 
                 Text {
+                    id: setupBrewerText
+                    width: Math.min(implicitWidth, setupBrewerPill.width - (v2.hasDetectedBrewer ? 34 : 20))
                     text: v2.activeBrewerCapsuleText
                     color: v2.hasDetectedBrewer ? "#7BEEBF" : "#A1A09E"
                     font.family: Theme.fontRegular
@@ -417,7 +425,9 @@ Item {
         // Hero numeric readout (target dose when empty; 0.0g when settled; live/animated coffee weight when added)
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 126
+            y: 130
+            width: Geo.safeChordWidth(y, 88, true)
+            horizontalAlignment: Text.AlignHCenter
             text: {
                 if (v2.confirmingPreloadedDose) return v2.animatedConfirmDoseG.toFixed(1) + "g"
                 if (v2.prepSuspiciousHardware) return "+" + Math.round(v2.prepCoffeeG) + "g"
@@ -429,7 +439,7 @@ Item {
                  : (v2.prepRigSettled && !unifiedSetupView.showCoffeeCount) ? "#A1A09E"
                  : Geo.WEIGHT_ORANGE
             font.family: Theme.fontMono
-            font.pixelSize: 84
+            font.pixelSize: 82
             font.weight: Font.Light
             font.letterSpacing: -3
         }
@@ -438,7 +448,10 @@ Item {
         Text {
             visible: !v2.prepSuspiciousHardware
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 224
+            y: 222
+            width: Geo.safeChordWidth(y, 26, true)
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
             text: (v2.prepRigSettled && !unifiedSetupView.showCoffeeCount)
                 ? ("Target " + v2.doseShortText + " → " + v2.targetWaterG + "g")
                 : (v2.ratioText + " → " + v2.targetWaterG + "g")
@@ -453,16 +466,19 @@ Item {
             id: setupGlyph
             visible: !v2.prepSuspiciousHardware && !unifiedSetupView.showCoffeeCount
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 256
-            width: 88
-            height: 46
+            y: 250
+            width: 96
+            height: 56
             mode: v2.hasDetectedBrewer ? "detected" : "setup"
         }
 
         // Single calm action prompt
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: v2.prepSuspiciousHardware ? 256 : (setupGlyph.visible ? 308 : 280)
+            y: v2.prepSuspiciousHardware ? 256 : (setupGlyph.visible ? 310 : 282)
+            width: Geo.safeChordWidth(y, 28, true)
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
             text: {
                 if (v2.prepSuspiciousHardware) return "Brewer? Press Tare"
                 if (v2.confirmingPreloadedDose || v2.prepAutoArmProgress > 0.05) return "Starting brew…"
@@ -471,7 +487,6 @@ Item {
             }
             color: v2.prepSuspiciousHardware ? "#FDC352"
                  : (v2.confirmingPreloadedDose || v2.prepAutoArmProgress > 0.05) ? v2.highlight.color
-                 : v2.prepRigSettled ? "#E0DCD0"
                  : "#E0DCD0"
             font.family: Theme.fontRegular
             font.pixelSize: 24
@@ -479,15 +494,14 @@ Item {
             font.letterSpacing: 0.3
         }
 
-        // Contextual bottom cue:
-        // - Empty screen ONLY: Context · Settings + 2× press to exit
-        // - Settled waiting for coffee: Press to confirm 15g (animates 0.0g -> 15g!)
-        // - Anomaly ONLY: Press Dial to use 48g
-        // - Coffee pouring/confirming: pure black OLED (zero clutter!)
+        // Contextual bottom cue
         Text {
             visible: !v2.prepRigSettled && !v2.confirmingPreloadedDose
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 350
+            y: 348
+            width: Geo.safeChordWidth(y, 22, true)
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
             text: "Context · Settings"
             color: "#A1A09E"
             font.family: Theme.fontRegular
@@ -498,7 +512,10 @@ Item {
         Text {
             visible: !v2.prepRigSettled && !v2.confirmingPreloadedDose
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 378
+            y: 374
+            width: Geo.safeChordWidth(y, 22, true)
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
             text: "2× press to exit"
             color: "#898886"
             font.family: Theme.fontRegular
@@ -509,7 +526,10 @@ Item {
         Text {
             visible: v2.prepRigSettled && !unifiedSetupView.showCoffeeCount && !v2.prepSuspiciousHardware
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 358
+            y: 356
+            width: Geo.safeChordWidth(y, 24, true)
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
             text: "Press to confirm " + v2.doseShortText
             color: "#A1A09E"
             font.family: Theme.fontRegular
@@ -521,6 +541,9 @@ Item {
             visible: v2.prepSuspiciousHardware
             anchors.horizontalCenter: parent.horizontalCenter
             y: 344
+            width: Geo.safeChordWidth(y, 24, true)
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
             text: "Press Dial to use " + Math.round(v2.prepCoffeeG) + "g"
             color: "#A1A09E"
             font.family: Theme.fontRegular
@@ -536,29 +559,33 @@ Item {
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 56
+            y: 66
+            width: Geo.safeChordWidth(y, 26, true)
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
             text: "START BREW"
             color: v2.highlight.color
             font.family: Theme.fontRegular
             font.pixelSize: 22
             font.weight: Font.Bold
-            font.letterSpacing: 2
+            font.letterSpacing: 1.8
         }
 
         // Detected brewer confirmation capsule (when auto-detected via sequential drop or pair match)
         Rectangle {
+            id: readyBrewerPill
             visible: v2.hasDetectedBrewer
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 88
-            height: 32
-            width: Math.min(310, readyBrewerRow.implicitWidth + 28)
-            radius: 16
+            y: 96
+            height: 30
+            readonly property int maxPillWidth: Geo.safeChordWidth(y, height, true)
+            width: Math.min(maxPillWidth, readyBrewerText.implicitWidth + 38)
+            radius: 15
             color: "#0D1A15"
             border.color: "#5D5D5D"
             border.width: 1
 
             Row {
-                id: readyBrewerRow
                 anchors.centerIn: parent
                 spacing: 7
 
@@ -571,6 +598,8 @@ Item {
                 }
 
                 Text {
+                    id: readyBrewerText
+                    width: Math.min(implicitWidth, readyBrewerPill.width - 34)
                     text: v2.prepDetectedBrewerLabel + " · " + v2.prepDetectedBrewerWeightG + "g"
                     color: "#7BEEBF"
                     font.family: Theme.fontRegular
@@ -584,7 +613,10 @@ Item {
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: v2.hasDetectedBrewer ? 128 : 100
+            y: v2.hasDetectedBrewer ? 132 : 104
+            width: Geo.safeChordWidth(y, 24, true)
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
             text: v2.isGuided && v2.session && v2.session.activeTarget
                 ? ("Pour 1 · " + Math.round(Number(v2.session.activeTarget.stopWeightG)) + "g")
                 : (v2.doseShortText + " · " + v2.ratioText)
@@ -596,7 +628,7 @@ Item {
 
         Row {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: v2.hasDetectedBrewer ? 166 : 158
+            y: v2.hasDetectedBrewer ? 168 : 158
             spacing: 8
 
             Text {
@@ -623,6 +655,9 @@ Item {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 274
+            width: Geo.safeChordWidth(y, 28, true)
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
             text: "Pour to start"
             color: "#E0DCD0"
             font.family: Theme.fontRegular
@@ -633,6 +668,9 @@ Item {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 356
+            width: Geo.safeChordWidth(y, 22, true)
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
             text: "Tare · Back"
             color: "#898886"
             font.family: Theme.fontRegular
@@ -646,105 +684,219 @@ Item {
         anchors.fill: parent
         visible: (v2.stage === "pouring" || v2.stage === "waiting" || v2.stage === "drawdown") && !v2.setupMenuOpen
 
-        // Single command slot (POUR N OF M | EASE OFF | STOP POURING | NEXT IN 5s | POUR N NOW | DRAWDOWN)
-        Text {
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 62
-            text: Geo.stageHeadline(v2.session)
-            color: v2.approachState === "stop" || v2.approachState === "ease_off" || v2.prePourFlashing ? "#fbbf24"
-                 : v2.highlight.color
-            font.family: Theme.fontRegular
-            font.pixelSize: 22
-            font.weight: Font.Bold
-            font.letterSpacing: 2
-        }
+        // 3A. Unmistakable Full-Center 5-Second Pre-Pour Countdown (`5..4..3..2..1 -> POUR`)
+        Item {
+            id: countdownTakeover
+            anchors.fill: parent
+            visible: v2.countdown.active
 
-        // Brew timer directly below command
-        Text {
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 96
-            text: Geo.formatBrewClock(v2.session ? v2.session.elapsedMs : 0)
-            color: "#e7e3da"
-            font.family: Theme.fontMono
-            font.pixelSize: 34
-            font.weight: Font.Normal
-        }
-
-        // Oversized Hero Weight ALWAYS counting UP (`108 / 120g`) — Weight Orange / Water Blue
-        Row {
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 162
-            spacing: 8
-
-            Text {
-                id: heroWeightNum
-                text: Math.round(v2.liveWeightG) + (v2.isGuided && v2.session && v2.session.activeTarget ? "" : "g")
-                color: Geo.WEIGHT_ORANGE
-                font.family: Theme.fontMono
-                font.pixelSize: (v2.isGuided && v2.session && v2.session.activeTarget) ? 74 : 92
-                font.weight: Font.Light
-                font.letterSpacing: -4
+            readonly property int activeSec: v2.countdown.secondsLeft
+            onActiveSecChanged: {
+                if (visible && activeSec > 0) {
+                    countdownPopAnim.restart()
+                }
             }
-
-            Text {
-                visible: !!(v2.isGuided && v2.session && v2.session.activeTarget)
-                anchors.baseline: heroWeightNum.baseline
-                text: "/ " + Math.round(Number(v2.session && v2.session.activeTarget ? v2.session.activeTarget.stopWeightG : 0)) + "g"
-                color: Geo.WATER_BLUE
-                font.family: Theme.fontMono
-                font.pixelSize: 34
-                font.weight: Font.Normal
-            }
-        }
-
-        // Unified Flow Number + Horizontal Pace Bar while pouring
-        FlowPaceBar {
-            visible: v2.stage === "pouring"
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 282
-            flowGps: v2.liveFlowGps
-            activeTarget: v2.session ? v2.session.activeTarget : null
-            highlightColor: v2.highlight.color
-            highlightTint: v2.highlight.tint
-        }
-
-        // Between-pour / Drawdown cue (ratio & target water always Water Blue)
-        Column {
-            visible: v2.stage === "waiting" || v2.stage === "drawdown"
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: (v2.stage === "drawdown" && v2.session && Number(v2.session.brewerWeightG) > 0) ? 256 : 286
-            spacing: 6
 
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: !v2.isGuided ? ("RATIO " + v2.ringState.ratioLabel)
-                    : (v2.session && v2.session.activeTarget
-                        ? ("NEXT TARGET " + Math.round(Number(v2.session.activeTarget.stopWeightG)) + "g")
-                        : ("TARGET " + v2.targetWaterG + "g REACHED"))
+                y: 68
+                width: Geo.safeChordWidth(y, 26, true)
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                text: v2.countdown.dueNow
+                    ? ("POUR " + v2.countdown.pourNumber + " NOW")
+                    : ("POUR " + v2.countdown.pourNumber + " IN")
+                color: v2.countdown.dueNow ? "#7BEEBF" : "#FDC352"
+                font.family: Theme.fontRegular
+                font.pixelSize: 22
+                font.weight: Font.Bold
+                font.letterSpacing: 1.8
+            }
+
+            // Giant center countdown digit (5, 4, 3, 2, 1) or POUR!
+            Text {
+                id: countdownHero
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: v2.countdown.dueNow ? 140 : 104
+                width: Geo.safeChordWidth(y, 132, true)
+                horizontalAlignment: Text.AlignHCenter
+                text: v2.countdown.dueNow ? "POUR" : String(v2.countdown.secondsLeft)
+                color: v2.countdown.dueNow ? "#7BEEBF" : "#FDC352"
+                font.family: v2.countdown.dueNow ? Theme.fontRegular : Theme.fontMono
+                font.pixelSize: v2.countdown.dueNow ? 76 : 124
+                font.weight: Font.Bold
+                font.letterSpacing: v2.countdown.dueNow ? 3 : -2
+                transformOrigin: Item.Center
+
+                NumberAnimation on scale {
+                    id: countdownPopAnim
+                    from: 1.16
+                    to: 1.0
+                    duration: 240
+                    easing.type: Easing.OutCubic
+                }
+            }
+
+            // Target weight for the upcoming pour in crisp Water Blue
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: 254
+                width: Geo.safeChordWidth(y, 34, true)
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                text: v2.countdown.waterG > 0
+                    ? ("+" + v2.countdown.waterG + "g → " + v2.countdown.stopWeightG + "g")
+                    : ("→ " + v2.countdown.stopWeightG + "g")
                 color: Geo.WATER_BLUE
                 font.family: Theme.fontMono
-                font.pixelSize: 22
+                font.pixelSize: 28
                 font.weight: Font.DemiBold
             }
 
-            // Minimal animated lift-only-dripper cue over honey-gold coffee during drawdown
-            PourOverGlyph {
-                visible: v2.stage === "drawdown" && !!(v2.session && Number(v2.session.brewerWeightG) > 0)
+            // Live weight & brew clock so user never loses time context
+            Text {
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: 88
-                height: 46
-                mode: "lift_brewer"
+                y: 302
+                width: Geo.safeChordWidth(y, 26, true)
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                text: Math.round(v2.liveWeightG) + "g · " + Geo.formatBrewClock(v2.session ? v2.session.elapsedMs : 0)
+                color: "#E0DCD0"
+                font.family: Theme.fontMono
+                font.pixelSize: 22
+                font.weight: Font.Normal
             }
 
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: (v2.session && Number(v2.session.brewerWeightG) > 0)
-                    ? "LIFT BREWER TO FINISH"
-                    : "PRESS DIAL TO FINISH"
+                y: 344
+                width: Geo.safeChordWidth(y, 22, true)
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                text: v2.countdown.dueNow ? "Start pouring now" : "Get kettle ready"
                 color: "#A1A09E"
                 font.family: Theme.fontRegular
                 font.pixelSize: 18
                 font.weight: Font.Medium
+            }
+        }
+
+        // 3B. Normal Active Pour / Waiting / Drawdown Telemetry
+        Item {
+            anchors.fill: parent
+            visible: !v2.countdown.active
+
+            // Single command slot (POUR N OF M | EASE OFF | STOP POURING | WAIT | DRAWDOWN)
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: 66
+                width: Geo.safeChordWidth(y, 26, true)
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                text: Geo.stageHeadline(v2.session)
+                color: v2.approachState === "stop" || v2.approachState === "ease_off" ? "#FDC352"
+                     : v2.highlight.color
+                font.family: Theme.fontRegular
+                font.pixelSize: 22
+                font.weight: Font.Bold
+                font.letterSpacing: 1.6
+            }
+
+            // Brew timer directly below command
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: 98
+                width: Geo.safeChordWidth(y, 38, true)
+                horizontalAlignment: Text.AlignHCenter
+                text: Geo.formatBrewClock(v2.session ? v2.session.elapsedMs : 0)
+                color: "#E0DCD0"
+                font.family: Theme.fontMono
+                font.pixelSize: 34
+                font.weight: Font.Normal
+            }
+
+            // Oversized Hero Weight ALWAYS counting UP (`108 / 120g`) — Weight Orange / Water Blue
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: 158
+                spacing: 8
+
+                Text {
+                    id: heroWeightNum
+                    text: Math.round(v2.liveWeightG) + (v2.isGuided && v2.session && v2.session.activeTarget ? "" : "g")
+                    color: Geo.WEIGHT_ORANGE
+                    font.family: Theme.fontMono
+                    font.pixelSize: (v2.isGuided && v2.session && v2.session.activeTarget) ? 74 : 90
+                    font.weight: Font.Light
+                    font.letterSpacing: -4
+                }
+
+                Text {
+                    visible: !!(v2.isGuided && v2.session && v2.session.activeTarget)
+                    anchors.baseline: heroWeightNum.baseline
+                    text: "/ " + Math.round(Number(v2.session && v2.session.activeTarget ? v2.session.activeTarget.stopWeightG : 0)) + "g"
+                    color: Geo.WATER_BLUE
+                    font.family: Theme.fontMono
+                    font.pixelSize: 34
+                    font.weight: Font.Normal
+                }
+            }
+
+            // Unified Flow Number + Horizontal Pace Bar while pouring
+            FlowPaceBar {
+                visible: v2.stage === "pouring"
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: 280
+                flowGps: v2.liveFlowGps
+                activeTarget: v2.session ? v2.session.activeTarget : null
+                highlightColor: v2.highlight.color
+                highlightTint: v2.highlight.tint
+            }
+
+            // Between-pour / Drawdown cue (ratio & target water always Water Blue)
+            Column {
+                visible: v2.stage === "waiting" || v2.stage === "drawdown"
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: (v2.stage === "drawdown" && v2.session && Number(v2.session.brewerWeightG) > 0) ? 250 : 284
+                spacing: 4
+
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: Geo.safeChordWidth(260, 26, true)
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideRight
+                    text: !v2.isGuided ? ("RATIO " + v2.ringState.ratioLabel)
+                        : (v2.session && v2.session.activeTarget
+                            ? ("NEXT TARGET " + Math.round(Number(v2.session.activeTarget.stopWeightG)) + "g")
+                            : ("TARGET " + v2.targetWaterG + "g REACHED"))
+                    color: Geo.WATER_BLUE
+                    font.family: Theme.fontMono
+                    font.pixelSize: 22
+                    font.weight: Font.DemiBold
+                }
+
+                // Minimal animated lift-only-dripper cue over honey-gold coffee during drawdown (56px tall -> zero clipping)
+                PourOverGlyph {
+                    visible: v2.stage === "drawdown" && !!(v2.session && Number(v2.session.brewerWeightG) > 0)
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: 96
+                    height: 56
+                    mode: "lift_brewer"
+                }
+
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: Geo.safeChordWidth(342, 22, true)
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideRight
+                    text: (v2.session && Number(v2.session.brewerWeightG) > 0)
+                        ? "LIFT BREWER TO FINISH"
+                        : "PRESS DIAL TO FINISH"
+                    color: "#A1A09E"
+                    font.family: Theme.fontRegular
+                    font.pixelSize: 18
+                    font.weight: Font.Medium
+                }
             }
         }
     }
@@ -759,48 +911,58 @@ Item {
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 56
+            y: 66
+            width: Geo.safeChordWidth(y, 24, true)
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
             text: pausedView.hasLiveYield ? "MEASURING YIELD" : "BREWING PAUSED"
             color: pausedView.hasLiveYield ? v2.highlight.color : "#FDC352"
             font.family: Theme.fontRegular
-            font.pixelSize: 22
+            font.pixelSize: 21
             font.weight: Font.Bold
-            font.letterSpacing: 2
+            font.letterSpacing: 1.4
         }
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 88
+            y: 94
+            width: Geo.safeChordWidth(y, 28, true)
+            horizontalAlignment: Text.AlignHCenter
             text: Geo.formatBrewClock(v2.session ? v2.session.elapsedMs : 0)
             color: "#E0DCD0"
             font.family: Theme.fontMono
-            font.pixelSize: 26
+            font.pixelSize: 24
         }
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 120
+            width: Geo.safeChordWidth(y, 70, true)
+            horizontalAlignment: Text.AlignHCenter
             text: pausedView.hasLiveYield
                 ? (Math.round(Number(v2.session.beverageG)) + "g")
                 : (Math.round(Number(v2.session ? v2.session.waterPouredG : 0)) + "g")
             color: Geo.WEIGHT_ORANGE
             font.family: Theme.fontMono
-            font.pixelSize: 66
+            font.pixelSize: 64
             font.weight: Font.Light
         }
 
         // Honey-gold full cup glyph: clarifies leaving/placing the FULL cup/server on scale for yield
         PourOverGlyph {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 196
-            width: 88
-            height: 46
+            y: 192
+            width: 96
+            height: 56
             mode: pausedView.hasLiveYield ? "yield_cup" : "place_full_cup"
         }
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 250
+            y: 254
+            width: Geo.safeChordWidth(y, 22, true)
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
             text: pausedView.hasLiveYield
                 ? ("YIELD · " + Math.round(Number(v2.session ? v2.session.waterPouredG : 0)) + "g POURED")
                 : v2.pauseAutoSaveSec > 0
@@ -815,7 +977,7 @@ Item {
         Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 286
-            width: 316
+            width: Math.min(312, Geo.safeChordWidth(y, 44, true))
             height: 44
             radius: 22
             color: pausedView.hasLiveYield ? v2.highlight.tint : v2.highlight.color
@@ -824,6 +986,9 @@ Item {
 
             Text {
                 anchors.centerIn: parent
+                width: parent.width - 24
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
                 text: pausedView.hasLiveYield ? "SAVING AUTOMATICALLY…" : "PRESS DIAL TO FINISH"
                 color: pausedView.hasLiveYield ? v2.highlight.color : v2.highlight.onColor
                 font.family: Theme.fontRegular
@@ -836,6 +1001,9 @@ Item {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 344
+            width: Geo.safeChordWidth(y, 22, true)
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
             text: "SET BACK TO CONTINUE"
             color: "#A1A09E"
             font.family: Theme.fontRegular
@@ -847,6 +1015,9 @@ Item {
             visible: !pausedView.hasLiveYield && v2.dialProbe_freePourPours === 0
             anchors.horizontalCenter: parent.horizontalCenter
             y: 374
+            width: Geo.safeChordWidth(y, 22, true)
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
             text: "TARE · BACK TO SETUP"
             color: "#E0DCD0"
             font.family: Theme.fontRegular

@@ -286,7 +286,8 @@ Rectangle {
                     required property var modelData
                     readonly property bool selected: index === overlay.menuIndex
                     readonly property bool isHighlightRow: modelData.key === "highlight"
-                    width: 326
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: Math.min(326, Geo.safeChordWidth(72 + index * 54, 48, false))
                     height: 48
                     radius: 13
                     color: rowCard.selected ? overlay.activeHighlight.tint : "#15191d"
@@ -461,6 +462,9 @@ Rectangle {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 54
+            width: Geo.safeChordWidth(y, 24, false)
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
             text: overlay.editingKey === "brewer" ? "SELECT BREWER"
                 : overlay.editingKey === "weigh_brewer_base" ? "WEIGH BREWER · 1/2"
                 : overlay.editingKey === "weigh_brewer_dry" ? "WEIGH BREWER · 2/2"
@@ -477,7 +481,7 @@ Rectangle {
             visible: overlay.editingKey === "weigh_brewer_base" || overlay.editingKey === "weigh_brewer_dry"
             anchors.horizontalCenter: parent.horizontalCenter
             y: 94
-            width: 360
+            width: Geo.safeChordWidth(y, 24, false)
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
             text: overlay.editingKey === "weigh_brewer_base"
@@ -493,7 +497,7 @@ Rectangle {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             y: (overlay.editingKey === "weigh_brewer_base" || overlay.editingKey === "weigh_brewer_dry") ? 140 : 158
-            width: 380
+            width: Geo.safeChordWidth(y, 76, false)
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
             text: {

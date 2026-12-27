@@ -6,8 +6,8 @@ import QtQuick
 
 Item {
     id: glyph
-    width: 92
-    height: 52
+    width: 96
+    height: 58
 
     // "setup" | "detected" | "lift_brewer" | "place_full_cup" | "yield_cup"
     property string mode: "setup"
@@ -48,7 +48,7 @@ Item {
             const w = width
             const h = height
             const cx = w / 2
-            const scaleY = h - 5
+            const scaleY = h - 4
 
             // Palette: Meticulous warm cream, honey-gold light-roast coffee, mint detect, amber lift.
             const CREAM = "#E0DCD0"
@@ -68,13 +68,14 @@ Item {
             }
 
             function drawVessel(bottomY, withCoffee) {
-                const topY = bottomY - 22
+                const vesselH = 20
+                const topY = bottomY - vesselH
                 const rimHalfW = 14
                 const baseHalfW = 18
 
                 if (withCoffee) {
-                    const liqTopY = topY + 7
-                    const liqHalfW = rimHalfW + (baseHalfW - rimHalfW) * (7 / 22) - 1.5
+                    const liqTopY = topY + 6
+                    const liqHalfW = rimHalfW + (baseHalfW - rimHalfW) * (6 / vesselH) - 1.5
                     ctx.fillStyle = COFFEE_FILL
                     ctx.beginPath()
                     ctx.moveTo(cx - liqHalfW, liqTopY)
@@ -114,12 +115,12 @@ Item {
                 // Minimal handle on right side
                 ctx.beginPath()
                 ctx.moveTo(cx + rimHalfW + 2, topY + 4)
-                ctx.quadraticCurveTo(cx + baseHalfW + 8, topY + 7, cx + baseHalfW + 2, bottomY - 6)
+                ctx.quadraticCurveTo(cx + baseHalfW + 8, topY + 7, cx + baseHalfW + 2, bottomY - 5)
                 ctx.stroke()
             }
 
             function drawDripper(seatY, strokeColor) {
-                const topY = seatY - 14
+                const topY = seatY - 13
                 ctx.strokeStyle = strokeColor
                 ctx.lineWidth = 2
                 ctx.beginPath()
@@ -152,13 +153,13 @@ Item {
 
             if (glyph.mode === "setup") {
                 const vesselBottom = scaleY - 3
-                const vesselTop = vesselBottom - 22
+                const vesselTop = vesselBottom - 20
                 const dropOffset = (1 - glyph.phase) * 5
                 drawVessel(vesselBottom, false)
                 drawDripper(vesselTop - 2 - dropOffset, CREAM)
             } else if (glyph.mode === "detected") {
                 const vesselBottom = scaleY - 3
-                const vesselTop = vesselBottom - 22
+                const vesselTop = vesselBottom - 20
                 drawVessel(vesselBottom, false)
                 drawDripper(vesselTop - 1, MINT)
                 // Crisp mint checkmark to right of dripper
@@ -171,13 +172,13 @@ Item {
                 ctx.stroke()
             } else if (glyph.mode === "lift_brewer") {
                 const vesselBottom = scaleY - 3
-                const vesselTop = vesselBottom - 22
-                const liftOffset = 2 + glyph.phase * 7
+                const vesselTop = vesselBottom - 20
+                const liftOffset = 2 + glyph.phase * 6
                 drawVessel(vesselBottom, true)
                 drawDripper(vesselTop - liftOffset, AMBER)
                 drawChevron(cx + 25, vesselTop - liftOffset - 4, true, AMBER)
             } else if (glyph.mode === "place_full_cup") {
-                const hoverOffset = (1 - glyph.phase) * 8
+                const hoverOffset = (1 - glyph.phase) * 7
                 const vesselBottom = scaleY - 3 - hoverOffset
                 drawVessel(vesselBottom, true)
                 drawChevron(cx + 26, scaleY - 17 + glyph.phase * 4, false, COFFEE_TOP)
