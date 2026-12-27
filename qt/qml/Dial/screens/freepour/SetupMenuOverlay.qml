@@ -265,7 +265,7 @@ Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 34
             text: "BREW SETUP"
-            color: "#94a3b8"
+            color: Theme.gray7
             font.family: Theme.fontRegular
             font.pixelSize: 20
             font.weight: Font.DemiBold
@@ -290,8 +290,8 @@ Rectangle {
                     width: Math.min(326, Geo.safeChordWidth(72 + index * 54, 48, false))
                     height: 48
                     radius: 13
-                    color: rowCard.selected ? overlay.activeHighlight.tint : "#15191d"
-                    border.color: rowCard.selected ? overlay.activeHighlight.color : "#283038"
+                    color: rowCard.selected ? overlay.activeHighlight.tint : Theme.gray1
+                    border.color: rowCard.selected ? overlay.activeHighlight.color : Theme.gray3
                     border.width: rowCard.selected ? 2 : 1
 
                     Text {
@@ -299,7 +299,7 @@ Rectangle {
                         anchors.leftMargin: 14
                         anchors.verticalCenter: parent.verticalCenter
                         text: rowCard.modelData.label
-                        color: rowCard.selected ? "#ffffff" : "#cbd5e1"
+                        color: rowCard.selected ? Theme.white : Theme.gray9
                         font.family: Theme.fontRegular
                         font.pixelSize: 18
                         font.weight: Font.DemiBold
@@ -328,7 +328,7 @@ Rectangle {
                             horizontalAlignment: Text.AlignRight
                             elide: Text.ElideRight
                             text: overlay.subtitleFor(rowCard.modelData.key)
-                            color: rowCard.selected ? overlay.activeHighlight.color : "#94a3b8"
+                            color: rowCard.selected ? overlay.activeHighlight.color : Theme.gray7
                             font.family: Theme.fontMono
                             font.pixelSize: 18
                         }
@@ -360,7 +360,7 @@ Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 66
             text: "HIGHLIGHT COLOR"
-            color: "#94a3b8"
+            color: Theme.gray7
             font.family: Theme.fontRegular
             font.pixelSize: 20
             font.weight: Font.DemiBold
@@ -429,7 +429,7 @@ Rectangle {
             }
             Text {
                 text: "·"
-                color: "#64748b"
+                color: Theme.gray5
                 font.family: Theme.fontMono
                 font.pixelSize: 20
             }
@@ -470,7 +470,7 @@ Rectangle {
                 : overlay.editingKey === "weigh_brewer_dry" ? "WEIGH BREWER · 2/2"
                 : overlay.editingKey === "server" ? "SELECT SERVER"
                 : "WATER TEMPERATURE"
-            color: "#94a3b8"
+            color: Theme.gray7
             font.family: Theme.fontRegular
             font.pixelSize: 20
             font.weight: Font.DemiBold
@@ -564,7 +564,7 @@ Rectangle {
             color: {
                 if (overlay.editingKey === "weigh_brewer_dry") {
                     const delta = Math.max(0, overlay.currentScaleWeightG - overlay.weighBaseG)
-                    return delta >= 10 ? overlay.activeHighlight.color : "#243038"
+                    return delta >= 10 ? overlay.activeHighlight.color : Theme.gray2
                 }
                 return overlay.activeHighlight.color
             }
@@ -581,7 +581,7 @@ Rectangle {
                 color: {
                     if (overlay.editingKey === "weigh_brewer_dry") {
                         const delta = Math.max(0, overlay.currentScaleWeightG - overlay.weighBaseG)
-                        return delta >= 10 ? overlay.activeHighlight.onColor : "#cbd5e1"
+                        return delta >= 10 ? overlay.activeHighlight.onColor : Theme.gray9
                     }
                     return overlay.activeHighlight.onColor
                 }
@@ -610,7 +610,7 @@ Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 366
             text: "TARE BUTTON · RE-WEIGH"
-            color: "#94a3b8"
+            color: Theme.gray7
             font.family: Theme.fontRegular
             font.pixelSize: 18
             font.weight: Font.Medium

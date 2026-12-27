@@ -372,17 +372,17 @@ Item {
                     ? (v2.confirmingPreloadedDose ? v2.confirmRingProgress : v2.prepAutoArmProgress)
                     : v2.ringState.progressFraction
         notches: (v2.stage === "result" || v2.countdown.active) ? [] : v2.ringState.notches
-        progressColor: v2.stage === "result"
-            ? "#7BEEBF"
+        progressColor: v2.stage === "result" || v2.stage === "paused"
+            ? Theme.brandYellow
             : v2.countdown.active
-                ? (v2.countdown.dueNow ? "#7BEEBF" : "#FDC352")
+                ? (v2.countdown.dueNow ? "#7BEEBF" : Theme.brandYellow)
                 : v2.highlight.color
-        passedNotchColor: v2.stage === "result"
-            ? "#7BEEBF"
+        passedNotchColor: v2.stage === "result" || v2.stage === "paused"
+            ? Theme.brandYellow
             : v2.countdown.active
-                ? (v2.countdown.dueNow ? "#7BEEBF" : "#FDC352")
+                ? (v2.countdown.dueNow ? "#7BEEBF" : Theme.brandYellow)
                 : v2.highlight.color
-        activeNotchColor: v2.highlight.id === "gold" ? "#ffffff" : "#f59e0b"
+        activeNotchColor: v2.highlight.id === "gold" ? "#ffffff" : Theme.brandYellow
     }
 
     // High-visibility inner halo strictly inside the 222px ring (r=206 -> never clipped by bezel)
@@ -415,67 +415,68 @@ Item {
         readonly property bool hasCoffee: v2.prepRigSettled && v2.prepCoffeeG >= 0.5
         readonly property bool showCoffeeCount: v2.confirmingPreloadedDose || hasCoffee
 
-        // Single clean eyebrow (Profile · Temp) — strictly constrained to circular safe chord
-        Text {
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 66
-            width: Geo.safeChordWidth(y, 24, true)
-            horizontalAlignment: Text.AlignHCenter
-            elide: Text.ElideRight
-            maximumLineCount: 1
-            text: (v2.isGuided ? String(v2.session.profileName || "POUR OVER").toUpperCase() : "FREE POUR") + " · " + v2.tempC + "°C"
-            color: "#A1A09E"
-            font.family: Theme.fontRegular
-            font.pixelSize: 19
-            font.weight: Font.DemiBold
-            font.letterSpacing: 1.0
-        }
-
-        // Quiet hairline active-brewer / auto-detected-brewer capsule (NavTitle DNA)
+        // Legacy NavTitle hairline capsule (Profile · Temp) at y=72 (W_safe=212 -> fits cleanly)
         Rectangle {
-            id: setupBrewerPill
-            visible: v2.activeBrewerCapsuleText.length > 0 && !v2.prepSuspiciousHardware
+            id: setupTitlePill
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 96
-            height: 30
-            readonly property int maxPillWidth: Geo.safeChordWidth(y, height, true)
-            width: Math.min(maxPillWidth, setupBrewerText.implicitWidth + (v2.hasDetectedBrewer ? 38 : 26))
-            radius: 15
-            color: v2.hasDetectedBrewer ? "#0D1A15" : "#000000"
-            border.color: "#5D5D5D"
+            y: 72
+            height: 28
+            width: Math.min(220, Geo.safeChordWidth(y, height, true))
+            radius: 14
+            color: "transparent"
+            border.color: Theme.pillBorder
             border.width: 1
 
-            Row {
+            Text {
                 anchors.centerIn: parent
-                spacing: 7
-
-                Rectangle {
-                    visible: v2.hasDetectedBrewer
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 7
-                    height: 7
-                    radius: 3.5
-                    color: "#7BEEBF"
-                }
-
-                Text {
-                    id: setupBrewerText
-                    width: Math.min(implicitWidth, setupBrewerPill.width - (v2.hasDetectedBrewer ? 34 : 20))
-                    text: v2.activeBrewerCapsuleText
-                    color: v2.hasDetectedBrewer ? "#7BEEBF" : "#A1A09E"
-                    font.family: Theme.fontRegular
-                    font.pixelSize: 18
-                    font.weight: v2.hasDetectedBrewer ? Font.DemiBold : Font.Medium
-                    elide: Text.ElideRight
-                    maximumLineCount: 1
-                }
+                width: parent.width - 20
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                maximumLineCount: 1
+                text: v2.isGuided ? String(v2.session.profileName || "POUR OVER").toUpperCase() : "FREE POUR"
+                color: Theme.white
+                font.family: Theme.fontMono
+                font.weight: Font.Light
+                font.pixelSize: 18
+                font.letterSpacing: 1.2
             }
         }
 
-        // Hero numeric readout (target dose when empty; 0.0g when settled; live/animated coffee weight when added)
+        // Quiet brewer / auto-detected brewer + water temperature metadata line directly under NavTitle
+        Row {
+            id: setupBrewerRow
+            visible: !v2.prepSuspiciousHardware
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 106
+            spacing: 7
+
+            Rectangle {
+                visible: v2.hasDetectedBrewer
+                anchors.verticalCenter: parent.verticalCenter
+                width: 7
+                height: 7
+                radius: 3.5
+                color: "#7BEEBF"
+            }
+
+            Text {
+                width: Math.min(implicitWidth, Geo.safeChordWidth(106, 22, true) - (v2.hasDetectedBrewer ? 18 : 0))
+                text: v2.activeBrewerCapsuleText.length > 0
+                    ? (v2.activeBrewerCapsuleText + " · " + v2.tempC + "°C")
+                    : (v2.tempC + "°C")
+                color: v2.hasDetectedBrewer ? "#7BEEBF" : Theme.gray7
+                font.family: Theme.fontMono
+                font.pixelSize: 18
+                font.weight: v2.hasDetectedBrewer ? Font.DemiBold : Font.Normal
+                elide: Text.ElideRight
+                maximumLineCount: 1
+            }
+        }
+
+        // Hero numeric readout (clean white Mono Light matching SettingNumerical / Legacy Dial)
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 130
+            y: 132
             width: Geo.safeChordWidth(y, 88, true)
             horizontalAlignment: Text.AlignHCenter
             text: {
@@ -485,9 +486,9 @@ Item {
                 if (v2.prepRigSettled) return "0.0g"
                 return v2.doseShortText
             }
-            color: v2.prepSuspiciousHardware ? "#FDC352"
-                 : (v2.prepRigSettled && !unifiedSetupView.showCoffeeCount) ? "#A1A09E"
-                 : Geo.WEIGHT_ORANGE
+            color: v2.prepSuspiciousHardware ? Theme.brandYellow
+                 : (v2.prepRigSettled && !unifiedSetupView.showCoffeeCount) ? Theme.gray7
+                 : Theme.white
             font.family: Theme.fontMono
             font.pixelSize: 82
             font.weight: Font.Light
@@ -566,9 +567,9 @@ Item {
             width: Geo.safeChordWidth(y, 22, true)
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
-            text: "2× press to exit"
+            text: "2× PRESS · EXIT"
             color: "#898886"
-            font.family: Theme.fontRegular
+            font.family: Theme.fontMono
             font.pixelSize: 18
             font.weight: Font.Medium
         }
@@ -951,7 +952,7 @@ Item {
         }
     }
 
-    // ---- 4. Paused (`paused`): Unambiguous Finish Rule + Live Beverage Yield when dripper removed
+    // ---- 4. Paused (`paused`): Legacy NavTitle + #F5C444 yellow focus bar + honey-gold full-cup yield cue
     Item {
         id: pausedView
         anchors.fill: parent
@@ -959,49 +960,50 @@ Item {
 
         readonly property bool hasLiveYield: !!(v2.session && v2.session.beverageG !== null && v2.session.beverageG !== undefined && Number(v2.session.beverageG) > 0)
 
-        Text {
+        // Legacy NavTitle hairline capsule at y=72 (W_safe=212 -> never elides!)
+        Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 66
-            width: Geo.safeChordWidth(y, 24, true)
-            horizontalAlignment: Text.AlignHCenter
-            elide: Text.ElideRight
-            text: pausedView.hasLiveYield ? "MEASURING YIELD" : "BREWING PAUSED"
-            color: pausedView.hasLiveYield ? v2.highlight.color : "#FDC352"
-            font.family: Theme.fontRegular
-            font.pixelSize: 21
-            font.weight: Font.Bold
-            font.letterSpacing: 1.4
+            y: 72
+            height: 28
+            width: Math.min(220, Geo.safeChordWidth(y, height, true))
+            radius: 14
+            color: "transparent"
+            border.color: Theme.pillBorder
+            border.width: 1
+
+            Text {
+                anchors.centerIn: parent
+                width: parent.width - 18
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                text: (pausedView.hasLiveYield ? "YIELD · " : "PAUSED · ") + Geo.formatBrewClock(v2.session ? v2.session.elapsedMs : 0)
+                color: Theme.white
+                font.family: Theme.fontMono
+                font.weight: Font.Light
+                font.pixelSize: 18
+                font.letterSpacing: 1.4
+            }
         }
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 94
-            width: Geo.safeChordWidth(y, 28, true)
-            horizontalAlignment: Text.AlignHCenter
-            text: Geo.formatBrewClock(v2.session ? v2.session.elapsedMs : 0)
-            color: "#E0DCD0"
-            font.family: Theme.fontMono
-            font.pixelSize: 24
-        }
-
-        Text {
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 120
-            width: Geo.safeChordWidth(y, 70, true)
+            y: 108
+            width: Geo.safeChordWidth(y, 78, true)
             horizontalAlignment: Text.AlignHCenter
             text: pausedView.hasLiveYield
                 ? (Math.round(Number(v2.session.beverageG)) + "g")
                 : (Math.round(Number(v2.session ? v2.session.waterPouredG : 0)) + "g")
-            color: Geo.WEIGHT_ORANGE
+            color: Theme.white
             font.family: Theme.fontMono
-            font.pixelSize: 64
+            font.pixelSize: 72
             font.weight: Font.Light
+            font.letterSpacing: -2
         }
 
         // Honey-gold full cup glyph: clarifies leaving/placing the FULL cup/server on scale for yield
         PourOverGlyph {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 192
+            y: 190
             width: 96
             height: 56
             mode: pausedView.hasLiveYield ? "yield_cup" : "place_full_cup"
@@ -1009,8 +1011,8 @@ Item {
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 254
-            width: Geo.safeChordWidth(y, 22, true)
+            y: 252
+            width: Geo.safeChordWidth(y, 24, true)
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
             text: pausedView.hasLiveYield
@@ -1018,47 +1020,48 @@ Item {
                 : v2.pauseAutoSaveSec > 0
                     ? ("PLACE FULL CUP · " + v2.pauseAutoSaveSec + "s")
                     : ((v2.session && Number(v2.session.brewerWeightG) > 0) ? "PLACE FULL CUP FOR YIELD" : "WATER POURED")
-            color: "#E0DCD0"
+            color: Theme.cream
             font.family: Theme.fontMono
             font.pixelSize: 18
             font.weight: Font.Medium
         }
 
+        // Signature Legacy #F5C444 yellow focus bar (replaces bright cyan iOS pill!)
         Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 286
-            width: Math.min(312, Geo.safeChordWidth(y, 44, true))
-            height: 44
-            radius: 22
-            color: pausedView.hasLiveYield ? v2.highlight.tint : v2.highlight.color
-            border.color: pausedView.hasLiveYield ? v2.highlight.color : "transparent"
-            border.width: pausedView.hasLiveYield ? 2 : 0
+            y: 288
+            width: Math.min(280, Geo.safeChordWidth(y, 42, true))
+            height: 42
+            radius: 4
+            color: pausedView.hasLiveYield ? "transparent" : Theme.brandYellow
+            border.color: pausedView.hasLiveYield ? Theme.brandYellow : "transparent"
+            border.width: pausedView.hasLiveYield ? 1.5 : 0
 
             Text {
                 anchors.centerIn: parent
-                width: parent.width - 24
+                width: parent.width - 20
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
-                text: pausedView.hasLiveYield ? "SAVING AUTOMATICALLY…" : "PRESS DIAL TO FINISH"
-                color: pausedView.hasLiveYield ? v2.highlight.color : v2.highlight.onColor
-                font.family: Theme.fontRegular
-                font.pixelSize: 19
-                font.weight: Font.Bold
-                font.letterSpacing: 0.6
+                text: pausedView.hasLiveYield ? "SAVING…" : "FINISH BREW"
+                color: pausedView.hasLiveYield ? Theme.brandYellow : Theme.black
+                font.family: Theme.fontMono
+                font.pixelSize: 20
+                font.weight: Font.Medium
+                font.letterSpacing: 2.0
             }
         }
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 344
+            y: 346
             width: Geo.safeChordWidth(y, 22, true)
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
             text: "SET BACK TO CONTINUE"
-            color: "#A1A09E"
-            font.family: Theme.fontRegular
+            color: Theme.gray7
+            font.family: Theme.fontMono
             font.pixelSize: 18
-            font.weight: Font.Medium
+            font.weight: Font.Normal
         }
 
         Text {
@@ -1069,14 +1072,14 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
             text: "TARE · BACK TO SETUP"
-            color: "#E0DCD0"
-            font.family: Theme.fontRegular
+            color: Theme.cream
+            font.family: Theme.fontMono
             font.pixelSize: 18
             font.weight: Font.Medium
         }
     }
 
-    // ---- 5. Brew Complete / Yield Captured (Screen 5 — shown for 10s, then switches to chart)
+    // ---- 5. Brew Complete / Yield Captured (Screen 5 — Legacy NavTitle + #F5C444 ring, 10s hold -> chart)
     Item {
         id: resultCard
         anchors.fill: parent
@@ -1089,64 +1092,89 @@ Item {
             ? Math.max(0, Math.round(Number(v2.session.retainedG)))
             : (hasBeverage ? Math.max(0, waterInt - beverageInt) : 0)
 
-        Text {
+        // Legacy NavTitle hairline capsule at y=72 (W_safe=212 -> "BREW COMPLETE" never elides!)
+        Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 66
-            width: Geo.safeChordWidth(y, 24, true)
-            horizontalAlignment: Text.AlignHCenter
-            elide: Text.ElideRight
-            text: "BREW COMPLETE"
-            color: "#7BEEBF"
-            font.family: Theme.fontRegular
-            font.pixelSize: 20
-            font.weight: Font.Bold
-            font.letterSpacing: 1.8
+            y: 72
+            height: 28
+            width: Math.min(220, Geo.safeChordWidth(y, height, true))
+            radius: 14
+            color: "transparent"
+            border.color: Theme.pillBorder
+            border.width: 1
+
+            Text {
+                anchors.centerIn: parent
+                width: parent.width - 18
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                text: "BREW COMPLETE"
+                color: Theme.white
+                font.family: Theme.fontMono
+                font.weight: Font.Light
+                font.pixelSize: 18
+                font.letterSpacing: 1.4
+            }
         }
 
         // Honey-gold full coffee vessel glyph
         PourOverGlyph {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 94
+            y: 104
             width: 96
             height: 54
             mode: "yield_cup"
             animated: false
         }
 
-        // Hero Beverage Yield (honey-gold) or Water Poured (water blue)
+        // Crisp white Mono Light hero (matches Legacy Gauge numerals)
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 148
+            y: 156
             width: Geo.safeChordWidth(y, 84, true)
             horizontalAlignment: Text.AlignHCenter
             text: resultCard.hasBeverage
                 ? (resultCard.beverageInt + "g")
                 : (resultCard.waterInt + "g")
-            color: resultCard.hasBeverage ? "#F2CB7C" : Geo.WATER_BLUE
+            color: Theme.white
             font.family: Theme.fontMono
             font.pixelSize: 78
             font.weight: Font.Light
             font.letterSpacing: -3
         }
 
-        Text {
+        Row {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 236
-            width: Geo.safeChordWidth(y, 26, true)
-            horizontalAlignment: Text.AlignHCenter
-            elide: Text.ElideRight
-            text: resultCard.hasBeverage
-                ? ("BEVERAGE · " + resultCard.waterInt + "g WATER")
-                : "WATER POURED"
-            color: Geo.WATER_BLUE
-            font.family: Theme.fontMono
-            font.pixelSize: 21
-            font.weight: Font.DemiBold
+            y: 242
+            spacing: 6
+
+            Text {
+                visible: resultCard.hasBeverage
+                text: "BEVERAGE"
+                color: Theme.brandYellow
+                font.family: Theme.fontMono
+                font.pixelSize: 20
+                font.weight: Font.Medium
+            }
+            Text {
+                visible: resultCard.hasBeverage
+                text: "·"
+                color: Theme.menuGray
+                font.family: Theme.fontMono
+                font.pixelSize: 20
+            }
+            Text {
+                text: resultCard.hasBeverage ? (resultCard.waterInt + "g WATER") : "WATER POURED"
+                color: Geo.WATER_BLUE
+                font.family: Theme.fontMono
+                font.pixelSize: 20
+                font.weight: Font.Medium
+            }
         }
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 268
+            y: 274
             width: Geo.safeChordWidth(y, 24, true)
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
@@ -1154,40 +1182,40 @@ Item {
                 ? (resultCard.retainedInt + "g RETAINED · " + Geo.formatBrewClock(v2.session ? v2.session.elapsedMs : 0))
                 : (Geo.formatBrewClock(v2.session ? v2.session.elapsedMs : 0)
                     + (v2.dialProbe_freePourPours > 0 ? (" · " + v2.dialProbe_freePourPours + " POURS") : ""))
-            color: "#A1A09E"
+            color: Theme.gray7
             font.family: Theme.fontMono
-            font.pixelSize: 19
-            font.weight: Font.Medium
+            font.pixelSize: 18
+            font.weight: Font.Normal
         }
 
         Text {
             visible: v2.activeBrewerCapsuleText.length > 0
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 298
+            y: 302
             width: Geo.safeChordWidth(y, 24, true)
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
             text: v2.activeBrewerCapsuleText
-            color: "#7BEEBF"
-            font.family: Theme.fontRegular
+            color: Theme.gray6
+            font.family: Theme.fontMono
             font.pixelSize: 18
-            font.weight: Font.DemiBold
+            font.weight: Font.Normal
         }
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 344
+            y: 346
             width: Geo.safeChordWidth(y, 24, true)
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
             text: v2.resultChartCountdownSec > 0
                 ? ("CHART IN " + v2.resultChartCountdownSec + "s · PRESS")
                 : "PRESS FOR CHART"
-            color: "#E0DCD0"
-            font.family: Theme.fontRegular
+            color: Theme.cream
+            font.family: Theme.fontMono
             font.pixelSize: 18
-            font.weight: Font.DemiBold
-            font.letterSpacing: 0.6
+            font.weight: Font.Medium
+            font.letterSpacing: 1.0
         }
     }
 

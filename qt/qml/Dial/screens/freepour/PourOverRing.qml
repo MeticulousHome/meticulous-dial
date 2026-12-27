@@ -15,7 +15,7 @@ Item {
     property color progressColor: Geo.WATER_BLUE
     property color activeNotchColor: "#f59e0b"
     property color passedNotchColor: Geo.WATER_BLUE
-    property color upcomingNotchColor: "#cbd5e1"
+    property color upcomingNotchColor: Theme.gray9
     property real ringRadius: 222
     property real trackWidth: 10
 
