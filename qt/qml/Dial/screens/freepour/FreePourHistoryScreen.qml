@@ -17,9 +17,9 @@ Item {
     property bool transitioning: false
 
     readonly property int chartLeft: 70
-    readonly property int chartTop: 108
+    readonly property int chartTop: 122
     readonly property int chartWidth: 340
-    readonly property int chartHeight: 142
+    readonly property int chartHeight: 126
     readonly property int scrollStepMs: 5000
     readonly property int maxChartSamples: 1200
     property int exitTimeoutMs: PourOverIdle.POST_BREW_EXIT_TIMEOUT_MS
@@ -29,6 +29,9 @@ Item {
     property bool _alive: true
 
     readonly property real durationMs: session ? session.measurements.durationMs : 0
+    readonly property bool hasBeverage: !!(session && session.measurements && session.measurements.beverageG !== null && session.measurements.beverageG !== undefined && Number(session.measurements.beverageG) > 0)
+    readonly property int waterPouredInt: session && session.measurements ? Math.round(Number(session.measurements.waterPouredG || 0)) : 0
+    readonly property int beverageInt: hasBeverage ? Math.round(Number(session.measurements.beverageG)) : 0
     readonly property var plottedSamples: {
         const source = session && session.samples ? session.samples : []
         if (source.length <= maxChartSamples) return source
@@ -142,32 +145,70 @@ Item {
 
         FpText {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 48
-            width: Geo.safeChordWidth(y, 26, false)
+            y: 44
+            width: Geo.safeChordWidth(y, 24, false)
             elide: Text.ElideRight
             maximumLineCount: 1
             cssWeight: 650
-            font.pixelSize: 21
-            letterSpacingPx: 1.4
+            font.pixelSize: 19
+            letterSpacingPx: 1.3
+            color: "#E0DCD0"
             text: history.session ? String(history.session.recipe.profileName).toUpperCase() : ""
         }
-        FpText {
+
+        // Prominent Water Poured + Beverage Yield summary strip (inside circular safe chord at y=72..112)
+        Row {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 78
-            width: Geo.safeChordWidth(y, 20, false)
-            elide: Text.ElideRight
-            maximumLineCount: 1
-            mono: true
-            font.pixelSize: 13
-            letterSpacingPx: 1.2
-            color: "#A1A09E"
-            text: {
-                const s = history.session
-                if (!s) return ""
-                const m = s.measurements
-                const temperature = m.waterTemperatureC !== null && m.waterTemperatureC !== undefined ? m.waterTemperatureC
-                                  : s.recipe.temperatureC !== null && s.recipe.temperatureC !== undefined ? s.recipe.temperatureC : 92
-                return s.recipe.doseG + "g · " + temperature + "°C · " + Math.round(m.waterPouredG) + "g WATER"
+            y: 72
+            spacing: 18
+
+            Column {
+                spacing: 1
+                FpText {
+                    width: 96
+                    font.pixelSize: 12
+                    letterSpacingPx: 1.4
+                    color: "#A1A09E"
+                    text: "WATER"
+                }
+                FpText {
+                    width: 96
+                    mono: true
+                    cssWeight: 700
+                    font.pixelSize: 24
+                    lineHeightPx: 25
+                    color: "#78D6FF"
+                    text: history.waterPouredInt + "g"
+                }
+            }
+
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 1
+                height: 30
+                color: "#3A3A38"
+            }
+
+            Column {
+                spacing: 1
+                FpText {
+                    width: 96
+                    font.pixelSize: 12
+                    letterSpacingPx: 1.4
+                    color: "#A1A09E"
+                    text: history.hasBeverage ? "BEVERAGE" : "DOSE"
+                }
+                FpText {
+                    width: 96
+                    mono: true
+                    cssWeight: 700
+                    font.pixelSize: 24
+                    lineHeightPx: 25
+                    color: history.hasBeverage ? "#F2CB7C" : "#FB923C"
+                    text: history.hasBeverage
+                        ? (history.beverageInt + "g")
+                        : (history.session ? (history.session.recipe.doseG + "g") : "—")
+                }
             }
         }
 
@@ -248,7 +289,7 @@ Item {
             Item {
                 required property int index
                 x: 65 + index * (81.5 + 8)
-                y: 277
+                y: 264
                 width: 81.5
                 height: 11 * Css.DIATYPE_NORMAL + 5 + 20
                 FpText {
@@ -277,7 +318,28 @@ Item {
         }
         FpText {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 358
+            y: 322
+            width: Geo.safeChordWidth(y, 18, false)
+            elide: Text.ElideRight
+            maximumLineCount: 1
+            mono: true
+            font.pixelSize: 14
+            letterSpacingPx: 1.0
+            color: "#A1A09E"
+            text: {
+                const s = history.session
+                if (!s) return ""
+                const m = s.measurements
+                const dose = Number(s.recipe.doseG || 0)
+                const temperature = m.waterTemperatureC !== null && m.waterTemperatureC !== undefined ? m.waterTemperatureC
+                                  : s.recipe.temperatureC !== null && s.recipe.temperatureC !== undefined ? s.recipe.temperatureC : 92
+                const ratio = dose > 0 ? (" · 1:" + (Number(m.waterPouredG || 0) / dose).toFixed(1)) : ""
+                return dose + "g DOSE · " + Math.round(temperature) + "°C" + ratio
+            }
+        }
+        FpText {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 356
             width: Geo.safeChordWidth(y, 20, false)
             elide: Text.ElideRight
             cssWeight: 650

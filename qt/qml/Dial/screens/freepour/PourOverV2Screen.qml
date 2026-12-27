@@ -1028,12 +1028,17 @@ Item {
 
     // ---- 5. Fallback Result Card (normally navigates straight to FreePourHistoryScreen scrub chart)
     Item {
+        id: resultCard
         anchors.fill: parent
         visible: v2.stage === "result" && !v2.setupMenuOpen
 
+        readonly property bool hasBeverage: !!(v2.session && v2.session.beverageG !== null && v2.session.beverageG !== undefined && Number(v2.session.beverageG) > 0)
+
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 100
+            y: 86
+            width: Geo.safeChordWidth(y, 26, false)
+            horizontalAlignment: Text.AlignHCenter
             text: "BREW SAVED"
             color: v2.highlight.color
             font.family: Theme.fontRegular
@@ -1044,19 +1049,41 @@ Item {
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 152
-            text: Math.round(Number(v2.session ? v2.session.waterPouredG : 0)) + "g"
-            color: Geo.WEIGHT_ORANGE
+            y: 132
+            width: Geo.safeChordWidth(y, 88, false)
+            horizontalAlignment: Text.AlignHCenter
+            text: resultCard.hasBeverage
+                ? (Math.round(Number(v2.session.beverageG)) + "g")
+                : (Math.round(Number(v2.session ? v2.session.waterPouredG : 0)) + "g")
+            color: resultCard.hasBeverage ? "#F2CB7C" : Geo.WATER_BLUE
             font.family: Theme.fontMono
-            font.pixelSize: 84
+            font.pixelSize: 80
             font.weight: Font.Light
         }
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
+            y: 232
+            width: Geo.safeChordWidth(y, 28, false)
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
+            text: resultCard.hasBeverage
+                ? ("BEVERAGE · " + Math.round(Number(v2.session ? v2.session.waterPouredG : 0)) + "g WATER")
+                : "WATER POURED"
+            color: Geo.WATER_BLUE
+            font.family: Theme.fontMono
+            font.pixelSize: 22
+            font.weight: Font.DemiBold
+        }
+
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
             y: 310
+            width: Geo.safeChordWidth(y, 24, false)
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
             text: "PRESS FOR OVERVIEW CHART"
-            color: "#e7e3da"
+            color: "#E0DCD0"
             font.family: Theme.fontRegular
             font.pixelSize: 19
             font.weight: Font.DemiBold

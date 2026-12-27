@@ -265,6 +265,7 @@ test("480x480 circular safe-chord math and 5-second countdown takeover stay insi
   );
   assert.ok(histSrc.includes("Geo.safeChordWidth("), "FreePourHistoryScreen must constrain titles to the circular safe chord");
   assert.ok(histSrc.includes("elide: Text.ElideRight"), "FreePourHistoryScreen must elide long profile names cleanly");
+  assert.ok(histSrc.includes("beverageG") && histSrc.includes("BEVERAGE"), "FreePourHistoryScreen must display Beverage Yield alongside Water Poured");
 
   // Automated numeric bounding-box audit: any literal centered `y: N` + `width: W` block inside
   // PourOverV2Screen (with ring) must fit inside the circular safe chord at that y.
