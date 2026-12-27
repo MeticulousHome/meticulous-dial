@@ -176,6 +176,7 @@ test("all Refined Approach A Pour Over V2 QML files enforce the 18px minimum typ
   assert.equal(MIN_FONT_PX, 18);
   const files = [
     "qt/qml/Dial/screens/freepour/PourOverV2Screen.qml",
+    "qt/qml/Dial/screens/freepour/PourOverGlyph.qml",
     "qt/qml/Dial/screens/freepour/FlowPaceBar.qml",
     "qt/qml/Dial/screens/freepour/SetupMenuOverlay.qml",
     "qt/qml/Dial/components/SyncStatusToast.qml",
@@ -187,4 +188,20 @@ test("all Refined Approach A Pour Over V2 QML files enforce the 18px minimum typ
       assert.ok(px >= MIN_FONT_PX, `${rel} contains font.pixelSize: ${px} (< ${MIN_FONT_PX}px floor)`);
     }
   }
+
+  // Unambiguous full-cup yield copy + light-roast honey-gold coffee glyph (never purple)
+  const screenSrc = fs.readFileSync(
+    path.resolve(process.cwd(), "qt/qml/Dial/screens/freepour/PourOverV2Screen.qml"),
+    "utf8",
+  );
+  assert.ok(screenSrc.includes("PLACE FULL CUP FOR YIELD"), "paused prompt must clarify placing full cup for yield");
+  assert.ok(!screenSrc.includes("LEAVE SERVER FOR YIELD"), "ambiguous 'LEAVE SERVER FOR YIELD' copy must stay removed");
+  assert.ok(screenSrc.includes("prepDetectedBrewerLabel"), "screen must surface detected brewer feedback defensively");
+
+  const glyphSrc = fs.readFileSync(
+    path.resolve(process.cwd(), "qt/qml/Dial/screens/freepour/PourOverGlyph.qml"),
+    "utf8",
+  );
+  assert.ok(glyphSrc.includes("#D8A148"), "glyph must render light-roast honey-gold coffee");
+  assert.ok(!/a78bfa|8b5cf6|c084fc/i.test(glyphSrc), "glyph must never use purple accents");
 });

@@ -54,6 +54,21 @@ Item {
     readonly property int pauseAutoSaveSec: (session && session.pauseAutoSaveSec !== null && session.pauseAutoSaveSec !== undefined)
         ? Math.max(0, Math.round(Number(session.pauseAutoSaveSec)))
         : 0
+    readonly property string prepDetectedBrewerLabel: (session && session.prepDetectedBrewerLabel)
+        ? String(session.prepDetectedBrewerLabel)
+        : ""
+    readonly property real prepDetectedBrewerWeightG: (session && session.prepDetectedBrewerWeightG !== null && session.prepDetectedBrewerWeightG !== undefined)
+        ? Math.max(0, Math.round(Number(session.prepDetectedBrewerWeightG)))
+        : 0
+    readonly property bool hasDetectedBrewer: prepDetectedBrewerLabel.length > 0 && prepDetectedBrewerWeightG > 0
+    readonly property string activeBrewerCapsuleText: {
+        if (hasDetectedBrewer) return prepDetectedBrewerLabel + " · " + prepDetectedBrewerWeightG + "g"
+        if (session && session.brewerLabel) {
+            const bw = Math.round(Number(session.brewerWeightG || 0))
+            return bw > 0 ? (String(session.brewerLabel) + " · " + bw + "g") : String(session.brewerLabel)
+        }
+        return ""
+    }
     readonly property string doseShortText: (Math.abs(doseG - Math.round(doseG)) < 0.05 ? Math.round(doseG) : doseG.toFixed(1)) + "g"
 
     ParallelAnimation {
@@ -298,7 +313,7 @@ Item {
     // ---- Background OLED canvas + outer 300-degree notch-only ring
     Rectangle {
         anchors.fill: parent
-        color: "#070809"
+        color: "#000000"
     }
 
     PourOverRing {
@@ -349,22 +364,60 @@ Item {
         // Single clean eyebrow (Profile · Temp)
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 62
+            y: 54
             width: 320
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
             text: (v2.isGuided ? String(v2.session.profileName || "POUR OVER").toUpperCase() : "FREE POUR") + " · " + v2.tempC + "°C"
-            color: "#94a3b8"
+            color: "#A1A09E"
             font.family: Theme.fontRegular
             font.pixelSize: 20
             font.weight: Font.DemiBold
             font.letterSpacing: 1.6
         }
 
+        // Quiet hairline active-brewer / auto-detected-brewer capsule (NavTitle DNA)
+        Rectangle {
+            visible: v2.activeBrewerCapsuleText.length > 0 && !v2.prepSuspiciousHardware
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 86
+            height: 32
+            width: Math.min(310, setupBrewerRow.implicitWidth + 28)
+            radius: 16
+            color: v2.hasDetectedBrewer ? "#0D1A15" : "#000000"
+            border.color: "#5D5D5D"
+            border.width: 1
+
+            Row {
+                id: setupBrewerRow
+                anchors.centerIn: parent
+                spacing: 7
+
+                Rectangle {
+                    visible: v2.hasDetectedBrewer
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 7
+                    height: 7
+                    radius: 3.5
+                    color: "#7BEEBF"
+                }
+
+                Text {
+                    text: v2.activeBrewerCapsuleText
+                    color: v2.hasDetectedBrewer ? "#7BEEBF" : "#A1A09E"
+                    font.family: Theme.fontRegular
+                    font.pixelSize: 18
+                    font.weight: v2.hasDetectedBrewer ? Font.DemiBold : Font.Medium
+                    elide: Text.ElideRight
+                    maximumLineCount: 1
+                }
+            }
+        }
+
         // Hero numeric readout (target dose when empty; 0.0g when settled; live/animated coffee weight when added)
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 138
+            y: 126
             text: {
                 if (v2.confirmingPreloadedDose) return v2.animatedConfirmDoseG.toFixed(1) + "g"
                 if (v2.prepSuspiciousHardware) return "+" + Math.round(v2.prepCoffeeG) + "g"
@@ -372,11 +425,11 @@ Item {
                 if (v2.prepRigSettled) return "0.0g"
                 return v2.doseShortText
             }
-            color: v2.prepSuspiciousHardware ? "#fbbf24"
-                 : (v2.prepRigSettled && !unifiedSetupView.showCoffeeCount) ? "#94a3b8"
+            color: v2.prepSuspiciousHardware ? "#FDC352"
+                 : (v2.prepRigSettled && !unifiedSetupView.showCoffeeCount) ? "#A1A09E"
                  : Geo.WEIGHT_ORANGE
             font.family: Theme.fontMono
-            font.pixelSize: 88
+            font.pixelSize: 84
             font.weight: Font.Light
             font.letterSpacing: -3
         }
@@ -385,7 +438,7 @@ Item {
         Text {
             visible: !v2.prepSuspiciousHardware
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 244
+            y: 224
             text: (v2.prepRigSettled && !unifiedSetupView.showCoffeeCount)
                 ? ("Target " + v2.doseShortText + " → " + v2.targetWaterG + "g")
                 : (v2.ratioText + " → " + v2.targetWaterG + "g")
@@ -395,22 +448,33 @@ Item {
             font.weight: Font.Medium
         }
 
+        // Minimal 1-stroke OLED glyph showing dripper settling / confirmed on server
+        PourOverGlyph {
+            id: setupGlyph
+            visible: !v2.prepSuspiciousHardware && !unifiedSetupView.showCoffeeCount
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 256
+            width: 88
+            height: 46
+            mode: v2.hasDetectedBrewer ? "detected" : "setup"
+        }
+
         // Single calm action prompt
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: v2.prepSuspiciousHardware ? 264 : 288
+            y: v2.prepSuspiciousHardware ? 256 : (setupGlyph.visible ? 308 : 280)
             text: {
                 if (v2.prepSuspiciousHardware) return "Brewer? Press Tare"
                 if (v2.confirmingPreloadedDose || v2.prepAutoArmProgress > 0.05) return "Starting brew…"
                 if (v2.prepRigSettled) return "Add coffee"
                 return "Place Brewer + Server"
             }
-            color: v2.prepSuspiciousHardware ? "#fbbf24"
+            color: v2.prepSuspiciousHardware ? "#FDC352"
                  : (v2.confirmingPreloadedDose || v2.prepAutoArmProgress > 0.05) ? v2.highlight.color
-                 : v2.prepRigSettled ? "#ffffff"
-                 : "#cbd5e1"
+                 : v2.prepRigSettled ? "#E0DCD0"
+                 : "#E0DCD0"
             font.family: Theme.fontRegular
-            font.pixelSize: 25
+            font.pixelSize: 24
             font.weight: v2.prepSuspiciousHardware ? Font.Bold : Font.Medium
             font.letterSpacing: 0.3
         }
@@ -423,9 +487,9 @@ Item {
         Text {
             visible: !v2.prepRigSettled && !v2.confirmingPreloadedDose
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 344
+            y: 350
             text: "Context · Settings"
-            color: "#94a3b8"
+            color: "#A1A09E"
             font.family: Theme.fontRegular
             font.pixelSize: 18
             font.weight: Font.Medium
@@ -434,9 +498,9 @@ Item {
         Text {
             visible: !v2.prepRigSettled && !v2.confirmingPreloadedDose
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 374
+            y: 378
             text: "2× press to exit"
-            color: "#64748b"
+            color: "#898886"
             font.family: Theme.fontRegular
             font.pixelSize: 18
             font.weight: Font.Medium
@@ -445,9 +509,9 @@ Item {
         Text {
             visible: v2.prepRigSettled && !unifiedSetupView.showCoffeeCount && !v2.prepSuspiciousHardware
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 356
+            y: 358
             text: "Press to confirm " + v2.doseShortText
-            color: "#94a3b8"
+            color: "#A1A09E"
             font.family: Theme.fontRegular
             font.pixelSize: 19
             font.weight: Font.Medium
@@ -458,7 +522,7 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 344
             text: "Press Dial to use " + Math.round(v2.prepCoffeeG) + "g"
-            color: "#94a3b8"
+            color: "#A1A09E"
             font.family: Theme.fontRegular
             font.pixelSize: 19
             font.weight: Font.Medium
@@ -472,7 +536,7 @@ Item {
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 62
+            y: 56
             text: "START BREW"
             color: v2.highlight.color
             font.family: Theme.fontRegular
@@ -481,9 +545,46 @@ Item {
             font.letterSpacing: 2
         }
 
+        // Detected brewer confirmation capsule (when auto-detected via sequential drop or pair match)
+        Rectangle {
+            visible: v2.hasDetectedBrewer
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 88
+            height: 32
+            width: Math.min(310, readyBrewerRow.implicitWidth + 28)
+            radius: 16
+            color: "#0D1A15"
+            border.color: "#5D5D5D"
+            border.width: 1
+
+            Row {
+                id: readyBrewerRow
+                anchors.centerIn: parent
+                spacing: 7
+
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 7
+                    height: 7
+                    radius: 3.5
+                    color: "#7BEEBF"
+                }
+
+                Text {
+                    text: v2.prepDetectedBrewerLabel + " · " + v2.prepDetectedBrewerWeightG + "g"
+                    color: "#7BEEBF"
+                    font.family: Theme.fontRegular
+                    font.pixelSize: 18
+                    font.weight: Font.DemiBold
+                    elide: Text.ElideRight
+                    maximumLineCount: 1
+                }
+            }
+        }
+
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 100
+            y: v2.hasDetectedBrewer ? 128 : 100
             text: v2.isGuided && v2.session && v2.session.activeTarget
                 ? ("Pour 1 · " + Math.round(Number(v2.session.activeTarget.stopWeightG)) + "g")
                 : (v2.doseShortText + " · " + v2.ratioText)
@@ -495,7 +596,7 @@ Item {
 
         Row {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 158
+            y: v2.hasDetectedBrewer ? 166 : 158
             spacing: 8
 
             Text {
@@ -523,7 +624,7 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 274
             text: "Pour to start"
-            color: "#e2e8f0"
+            color: "#E0DCD0"
             font.family: Theme.fontRegular
             font.pixelSize: 24
             font.weight: Font.Medium
@@ -533,7 +634,7 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 356
             text: "Tare · Back"
-            color: "#64748b"
+            color: "#898886"
             font.family: Theme.fontRegular
             font.pixelSize: 18
             font.weight: Font.Medium
@@ -611,8 +712,8 @@ Item {
         Column {
             visible: v2.stage === "waiting" || v2.stage === "drawdown"
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 286
-            spacing: 8
+            y: (v2.stage === "drawdown" && v2.session && Number(v2.session.brewerWeightG) > 0) ? 256 : 286
+            spacing: 6
 
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -626,12 +727,21 @@ Item {
                 font.weight: Font.DemiBold
             }
 
+            // Minimal animated lift-only-dripper cue over honey-gold coffee during drawdown
+            PourOverGlyph {
+                visible: v2.stage === "drawdown" && !!(v2.session && Number(v2.session.brewerWeightG) > 0)
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: 88
+                height: 46
+                mode: "lift_brewer"
+            }
+
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: (v2.session && Number(v2.session.brewerWeightG) > 0)
                     ? "LIFT BREWER TO FINISH"
                     : "PRESS DIAL TO FINISH"
-                color: "#94a3b8"
+                color: "#A1A09E"
                 font.family: Theme.fontRegular
                 font.pixelSize: 18
                 font.weight: Font.Medium
@@ -649,45 +759,54 @@ Item {
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 66
+            y: 56
             text: pausedView.hasLiveYield ? "MEASURING YIELD" : "BREWING PAUSED"
-            color: pausedView.hasLiveYield ? v2.highlight.color : "#fbbf24"
+            color: pausedView.hasLiveYield ? v2.highlight.color : "#FDC352"
             font.family: Theme.fontRegular
-            font.pixelSize: 23
+            font.pixelSize: 22
             font.weight: Font.Bold
             font.letterSpacing: 2
         }
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 102
+            y: 88
             text: Geo.formatBrewClock(v2.session ? v2.session.elapsedMs : 0)
-            color: "#e7e3da"
+            color: "#E0DCD0"
             font.family: Theme.fontMono
-            font.pixelSize: 30
+            font.pixelSize: 26
         }
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 144
+            y: 120
             text: pausedView.hasLiveYield
                 ? (Math.round(Number(v2.session.beverageG)) + "g")
                 : (Math.round(Number(v2.session ? v2.session.waterPouredG : 0)) + "g")
             color: Geo.WEIGHT_ORANGE
             font.family: Theme.fontMono
-            font.pixelSize: 72
+            font.pixelSize: 66
             font.weight: Font.Light
+        }
+
+        // Honey-gold full cup glyph: clarifies leaving/placing the FULL cup/server on scale for yield
+        PourOverGlyph {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 196
+            width: 88
+            height: 46
+            mode: pausedView.hasLiveYield ? "yield_cup" : "place_full_cup"
         }
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 232
+            y: 250
             text: pausedView.hasLiveYield
                 ? ("YIELD · " + Math.round(Number(v2.session ? v2.session.waterPouredG : 0)) + "g POURED")
                 : v2.pauseAutoSaveSec > 0
-                    ? ("WATER POURED · SAVING IN " + v2.pauseAutoSaveSec + "s")
-                    : ((v2.session && Number(v2.session.brewerWeightG) > 0) ? "LEAVE SERVER FOR YIELD" : "WATER POURED")
-            color: "#cbd5e1"
+                    ? ("PLACE FULL CUP · " + v2.pauseAutoSaveSec + "s")
+                    : ((v2.session && Number(v2.session.brewerWeightG) > 0) ? "PLACE FULL CUP FOR YIELD" : "WATER POURED")
+            color: "#E0DCD0"
             font.family: Theme.fontMono
             font.pixelSize: 18
             font.weight: Font.Medium
@@ -695,10 +814,10 @@ Item {
 
         Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 278
+            y: 286
             width: 316
-            height: 46
-            radius: 23
+            height: 44
+            radius: 22
             color: pausedView.hasLiveYield ? v2.highlight.tint : v2.highlight.color
             border.color: pausedView.hasLiveYield ? v2.highlight.color : "transparent"
             border.width: pausedView.hasLiveYield ? 2 : 0
@@ -718,7 +837,7 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 344
             text: "SET BACK TO CONTINUE"
-            color: "#94a3b8"
+            color: "#A1A09E"
             font.family: Theme.fontRegular
             font.pixelSize: 18
             font.weight: Font.Medium
@@ -728,8 +847,8 @@ Item {
             visible: !pausedView.hasLiveYield && v2.dialProbe_freePourPours === 0
             anchors.horizontalCenter: parent.horizontalCenter
             y: 374
-            text: "TARE BUTTON · BACK TO SETUP"
-            color: "#cbd5e1"
+            text: "TARE · BACK TO SETUP"
+            color: "#E0DCD0"
             font.family: Theme.fontRegular
             font.pixelSize: 18
             font.weight: Font.Medium
