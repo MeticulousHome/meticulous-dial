@@ -23,6 +23,8 @@ Item {
     property real draftDoseG: -1
     property int _doseSeq: 0
     property int postBrewExitTimeoutMs: PourOverIdle.POST_BREW_EXIT_TIMEOUT_MS
+    property int resultToChartDelayMs: 10000
+    property int resultChartCountdownSec: 0
 
     readonly property var session: PourOverSession.state
     readonly property var highlight: Geo.highlightById(PourOverSession.highlightColorId)
@@ -131,8 +133,21 @@ Item {
     readonly property string dialProbe_freePourStage: stage
     readonly property int dialProbe_freePourPours: session && Array.isArray(session.pours) ? session.pours.length : 0
     readonly property int dialProbe_freePourExitTimeoutMs: postBrewExitTimeoutMs
+    readonly property int dialProbe_resultChartCountdownSec: resultChartCountdownSec
+
+    function openResultChart() {
+        resultToChartTimer.stop()
+        resultCountdownTick.stop()
+        resultChartCountdownSec = 0
+        if (stage !== "result" || setupMenuOpen) return
+        if (Nav.screen !== "freePour" && Nav.screen !== "guidedPourOver") return
+        Nav.setScreen("freePourHistory")
+    }
 
     function handleAbort() {
+        resultToChartTimer.stop()
+        resultCountdownTick.stop()
+        resultChartCountdownSec = 0
         setupMenuOpen = false
         Nav.setBubbleDisplay({ visible: false, component: "" })
         PourOverSession.abort().then(() => Nav.setScreen("profileHome"))
@@ -175,6 +190,27 @@ Item {
         onTriggered: v2.leaveResult()
     }
 
+    Timer {
+        id: resultToChartTimer
+        interval: v2.resultToChartDelayMs
+        repeat: false
+        onTriggered: v2.openResultChart()
+    }
+
+    Timer {
+        id: resultCountdownTick
+        interval: 1000
+        repeat: true
+        onTriggered: {
+            if (v2.resultChartCountdownSec > 1) {
+                v2.resultChartCountdownSec -= 1
+            } else {
+                v2.resultChartCountdownSec = 0
+                stop()
+            }
+        }
+    }
+
     Connections {
         target: Idle
         function onIsIdleChanged() { v2.checkIdleExit() }
@@ -186,14 +222,22 @@ Item {
             _doseSeq += 1
             draftDoseG = -1
         }
+        if (stage !== "result") {
+            resultToChartTimer.stop()
+            resultCountdownTick.stop()
+            resultChartCountdownSec = 0
+        }
         const wasBrewing = _prevStage === "pouring"
             || _prevStage === "waiting"
             || _prevStage === "drawdown"
             || _prevStage === "paused"
         _prevStage = stage
-        // Automatically open the scrubbable Summary & Overview Chart only on a fresh brew finish.
+        // Hold Screen 5 (Brew Complete / Yield summary) for 10s so the user can read
+        // their beverage yield & water total, then switch automatically to the chart.
         if (stage === "result" && wasBrewing && !setupMenuOpen) {
-            Nav.setScreen("freePourHistory")
+            resultChartCountdownSec = Math.max(1, Math.ceil(resultToChartDelayMs / 1000))
+            resultToChartTimer.restart()
+            resultCountdownTick.restart()
             return
         }
         checkIdleExit()
@@ -274,7 +318,7 @@ Item {
                 return
             }
             if (v2.stage === "result") {
-                Nav.setScreen("freePourHistory")
+                v2.openResultChart()
                 return
             }
         }
@@ -319,19 +363,25 @@ Item {
 
     PourOverRing {
         id: outerRing
-        visible: v2.stage !== "result" && !v2.setupMenuOpen
-        progressFraction: v2.countdown.active
-            ? v2.countdown.fraction
-            : (v2.stage === "waiting_for_rig" || v2.stage === "weigh_coffee")
-                ? (v2.confirmingPreloadedDose ? v2.confirmRingProgress : v2.prepAutoArmProgress)
-                : v2.ringState.progressFraction
-        notches: v2.countdown.active ? [] : v2.ringState.notches
-        progressColor: v2.countdown.active
-            ? (v2.countdown.dueNow ? "#7BEEBF" : "#FDC352")
-            : v2.highlight.color
-        passedNotchColor: v2.countdown.active
-            ? (v2.countdown.dueNow ? "#7BEEBF" : "#FDC352")
-            : v2.highlight.color
+        visible: !v2.setupMenuOpen
+        progressFraction: v2.stage === "result"
+            ? 1.0
+            : v2.countdown.active
+                ? v2.countdown.fraction
+                : (v2.stage === "waiting_for_rig" || v2.stage === "weigh_coffee")
+                    ? (v2.confirmingPreloadedDose ? v2.confirmRingProgress : v2.prepAutoArmProgress)
+                    : v2.ringState.progressFraction
+        notches: (v2.stage === "result" || v2.countdown.active) ? [] : v2.ringState.notches
+        progressColor: v2.stage === "result"
+            ? "#7BEEBF"
+            : v2.countdown.active
+                ? (v2.countdown.dueNow ? "#7BEEBF" : "#FDC352")
+                : v2.highlight.color
+        passedNotchColor: v2.stage === "result"
+            ? "#7BEEBF"
+            : v2.countdown.active
+                ? (v2.countdown.dueNow ? "#7BEEBF" : "#FDC352")
+                : v2.highlight.color
         activeNotchColor: v2.highlight.id === "gold" ? "#ffffff" : "#f59e0b"
     }
 
@@ -1026,67 +1076,118 @@ Item {
         }
     }
 
-    // ---- 5. Fallback Result Card (normally navigates straight to FreePourHistoryScreen scrub chart)
+    // ---- 5. Brew Complete / Yield Captured (Screen 5 — shown for 10s, then switches to chart)
     Item {
         id: resultCard
         anchors.fill: parent
         visible: v2.stage === "result" && !v2.setupMenuOpen
 
         readonly property bool hasBeverage: !!(v2.session && v2.session.beverageG !== null && v2.session.beverageG !== undefined && Number(v2.session.beverageG) > 0)
+        readonly property int waterInt: Math.round(Number(v2.session ? v2.session.waterPouredG : 0))
+        readonly property int beverageInt: hasBeverage ? Math.round(Number(v2.session.beverageG)) : 0
+        readonly property int retainedInt: (v2.session && v2.session.retainedG !== null && v2.session.retainedG !== undefined)
+            ? Math.max(0, Math.round(Number(v2.session.retainedG)))
+            : (hasBeverage ? Math.max(0, waterInt - beverageInt) : 0)
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 86
-            width: Geo.safeChordWidth(y, 26, false)
+            y: 66
+            width: Geo.safeChordWidth(y, 24, true)
             horizontalAlignment: Text.AlignHCenter
-            text: "BREW SAVED"
-            color: v2.highlight.color
+            elide: Text.ElideRight
+            text: "BREW COMPLETE"
+            color: "#7BEEBF"
             font.family: Theme.fontRegular
-            font.pixelSize: 22
+            font.pixelSize: 20
             font.weight: Font.Bold
-            font.letterSpacing: 2
+            font.letterSpacing: 1.8
         }
 
+        // Honey-gold full coffee vessel glyph
+        PourOverGlyph {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 94
+            width: 96
+            height: 54
+            mode: "yield_cup"
+            animated: false
+        }
+
+        // Hero Beverage Yield (honey-gold) or Water Poured (water blue)
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 132
-            width: Geo.safeChordWidth(y, 88, false)
+            y: 148
+            width: Geo.safeChordWidth(y, 84, true)
             horizontalAlignment: Text.AlignHCenter
             text: resultCard.hasBeverage
-                ? (Math.round(Number(v2.session.beverageG)) + "g")
-                : (Math.round(Number(v2.session ? v2.session.waterPouredG : 0)) + "g")
+                ? (resultCard.beverageInt + "g")
+                : (resultCard.waterInt + "g")
             color: resultCard.hasBeverage ? "#F2CB7C" : Geo.WATER_BLUE
             font.family: Theme.fontMono
-            font.pixelSize: 80
+            font.pixelSize: 78
             font.weight: Font.Light
+            font.letterSpacing: -3
         }
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 232
-            width: Geo.safeChordWidth(y, 28, false)
+            y: 236
+            width: Geo.safeChordWidth(y, 26, true)
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
             text: resultCard.hasBeverage
-                ? ("BEVERAGE · " + Math.round(Number(v2.session ? v2.session.waterPouredG : 0)) + "g WATER")
+                ? ("BEVERAGE · " + resultCard.waterInt + "g WATER")
                 : "WATER POURED"
             color: Geo.WATER_BLUE
             font.family: Theme.fontMono
-            font.pixelSize: 22
+            font.pixelSize: 21
             font.weight: Font.DemiBold
         }
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 310
-            width: Geo.safeChordWidth(y, 24, false)
+            y: 268
+            width: Geo.safeChordWidth(y, 24, true)
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
-            text: "PRESS FOR OVERVIEW CHART"
+            text: resultCard.hasBeverage && resultCard.retainedInt > 0
+                ? (resultCard.retainedInt + "g RETAINED · " + Geo.formatBrewClock(v2.session ? v2.session.elapsedMs : 0))
+                : (Geo.formatBrewClock(v2.session ? v2.session.elapsedMs : 0)
+                    + (v2.dialProbe_freePourPours > 0 ? (" · " + v2.dialProbe_freePourPours + " POURS") : ""))
+            color: "#A1A09E"
+            font.family: Theme.fontMono
+            font.pixelSize: 19
+            font.weight: Font.Medium
+        }
+
+        Text {
+            visible: v2.activeBrewerCapsuleText.length > 0
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 298
+            width: Geo.safeChordWidth(y, 24, true)
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
+            text: v2.activeBrewerCapsuleText
+            color: "#7BEEBF"
+            font.family: Theme.fontRegular
+            font.pixelSize: 18
+            font.weight: Font.DemiBold
+        }
+
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 344
+            width: Geo.safeChordWidth(y, 24, true)
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
+            text: v2.resultChartCountdownSec > 0
+                ? ("CHART IN " + v2.resultChartCountdownSec + "s · PRESS")
+                : "PRESS FOR CHART"
             color: "#E0DCD0"
             font.family: Theme.fontRegular
-            font.pixelSize: 19
+            font.pixelSize: 18
             font.weight: Font.DemiBold
+            font.letterSpacing: 0.6
         }
     }
 

@@ -635,7 +635,9 @@ def test_a_brew_the_backend_finishes_shows_its_chart(screen, backend):
     ev(screen, "PourOverSession.applyLiveState(%s)" % live_session("waiting", 480.0))
     assert ev(screen, "Idle.isIdle") == "false"
     ev(screen, "PourOverSession.applyLiveState(%s)" % live_session("result", 480.0))
-    screen.wait_for_route("freePourHistory", timeout_s=3)
+    # Screen 5 (Brew Complete / Yield summary) holds for 10s, then switches automatically to the chart.
+    assert screen.route() == "freePour"
+    screen.wait_for_route("freePourHistory", timeout_s=14)
     ev(screen, "PourOverSession.applyLiveState(%s)" % live_session("idle", 0.0))
 
 

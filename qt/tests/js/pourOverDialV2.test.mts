@@ -257,6 +257,7 @@ test("480x480 circular safe-chord math and 5-second countdown takeover stay insi
   );
   assert.ok(v2Src.includes("Geo.safeChordWidth("), "PourOverV2Screen must bind text widths to circular safeChordWidth");
   assert.ok(v2Src.includes("countdownTakeover"), "PourOverV2Screen must include the full-center 5s countdown view");
+  assert.ok(v2Src.includes("resultToChartDelayMs: 10000"), "PourOverV2Screen must hold Brew Complete summary for 10s before switching to chart");
   assert.ok(!/width:\s*458/.test(v2Src), "pulse halo must stay inside the 222px ring, never 458px against the bezel");
 
   const histSrc = fs.readFileSync(
