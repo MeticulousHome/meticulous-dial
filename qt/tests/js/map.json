@@ -53,5 +53,6 @@
   "qt/tests/js/defaultProfilesPicker.test.mts": {
     "../../qml/Dial/Core/DefaultProfilesLogic": "Core/DefaultProfilesLogic.js"
   },
-  "qt/tests/js/bubbleLoop.test.mjs": {}
+  "qt/tests/js/bubbleLoop.test.mjs": {},
+  "qt/tests/js/dialDesignSystem.test.mts": {}
 }
