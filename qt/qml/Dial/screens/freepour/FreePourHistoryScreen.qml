@@ -334,7 +334,7 @@ Item {
                 const temperature = m.waterTemperatureC !== null && m.waterTemperatureC !== undefined ? m.waterTemperatureC
                                   : s.recipe.temperatureC !== null && s.recipe.temperatureC !== undefined ? s.recipe.temperatureC : 92
                 const ratio = dose > 0 ? (" · 1:" + (Number(m.waterPouredG || 0) / dose).toFixed(1)) : ""
-                return dose + "g DOSE · " + Math.round(temperature) + "°C" + ratio
+                return dose + "g · " + Math.round(temperature) + "°C · " + history.waterPouredInt + "g water" + ratio
             }
         }
         FpText {
