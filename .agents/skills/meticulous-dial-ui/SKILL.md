@@ -108,7 +108,13 @@ Always import from `Theme.qml` (never hardcode `#94A3B8`, `#CBD5E1`, `#64748B`,
      `#F0380F` fill with `#000000` or `#FFFFFF` text and hold-to-confirm.
    - Always clamp bar width strictly inside `safeChordWidth(y, h, withRing)` so
      corners never clip against the round bezel.
-3. **Ring & Numerical Editor — Unified `460 px` Thin `#F5C444` Gauge:**
+3. **Ring & Numerical Editor — Earned Rings Only (`460 px` Thin `#F5C444` Gauge):**
+   - **Earned Rings Only:** An outer perimeter arc must ONLY appear when it
+     encodes a **live radial value or progress** (continuous value gauge sweep,
+     heating progress, live extraction barometer, pour progress, or hold-to-start
+     confirmation). **Never draw a static decorative 360° ring** around choice,
+     ready, or utility screens — let pure `#000000` OLED black bleed cleanly
+     into the physical circular bezel.
    - Diameter `456–460 px` (`r = 228`), `3.5 px` stroke, `#F5C444` progress on
      `#4A4A4A`/`#676767` track starting at 6 o'clock clockwise (optional subtle
      interior radial notches for staged brews like Pour Over).
