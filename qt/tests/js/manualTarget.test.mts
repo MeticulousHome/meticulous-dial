@@ -3,7 +3,9 @@ import test from 'node:test';
 
 import {
   clampTenths,
+  computeHorizontalTrail,
   computeTrail,
+  normalizeFraction,
   pushSample,
   toBar,
   toTenths,
@@ -142,4 +144,30 @@ test('computeTrail retracts the tail once the window slides past the last change
   // too and there is nothing left to draw.
   assert.equal(computeTrail(history, now + TRAIL_WINDOW_MS), null);
   assert.equal(computeTrail(history, now + TRAIL_WINDOW_MS + 500), null);
+});
+
+// Regression prevented: raising Max Flow to 15.0 ml/s (or lowering Max Pressure to 9.0 bar) must
+// clamp streamed targets to the active stage's limit instead of hardcoding 12.0 (120 tenths), and
+// drive the Variation 2 middle horizontal Flow comet accurately.
+test('clampTenths respects custom stage ceilings and computeHorizontalTrail scales flow comet', () => {
+  assert.equal(clampTenths(145, 150), 145);
+  assert.equal(clampTenths(160, 150), 150);
+  assert.equal(clampTenths(95, 90), 90);
+
+  assert.equal(normalizeFraction(5, 10), 0.5);
+  assert.equal(normalizeFraction(15, 15), 1);
+  assert.equal(normalizeFraction(-1, 10), 0);
+  assert.equal(normalizeFraction(3, 0), 0);
+
+  assert.deepEqual(computeHorizontalTrail({ fromTenths: 30, toTenths: 60 }, 15), {
+    left: 0.2,
+    width: 0.2,
+    movingRight: true
+  });
+  assert.deepEqual(computeHorizontalTrail({ fromTenths: 75, toTenths: 30 }, 15), {
+    left: 0.2,
+    width: 0.3,
+    movingRight: false
+  });
+  assert.equal(computeHorizontalTrail(null, 15), null);
 });

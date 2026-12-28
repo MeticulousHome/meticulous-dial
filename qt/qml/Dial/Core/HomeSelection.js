@@ -1,8 +1,8 @@
 .pragma library
 // The home carousel's order and selection: src/components/ProfileHomeScreen/homeSelection.ts, function for
 // function (same names, same arguments), so the React unit test runs against it (qt/tests/js).
-// Order: espresso profiles, installed pour-over profiles, Free Pour, new.
-//   mode: espresso | pour_over_profile | free_pour | new
+// Order: espresso profiles, installed pour-over profiles, Free Pour, Manual, new.
+//   mode: espresso | pour_over_profile | free_pour | manual | new
 //   layout: { profileCount, pourOverProfileCount }
 
 function removePourOverProfileFromCatalog(profiles, deletedProfileId) {
@@ -28,8 +28,12 @@ function getFreePourOptionIndex(layout) {
     return layout.profileCount + layout.pourOverProfileCount
 }
 
-function getNewOptionIndex(layout) {
+function getManualOptionIndex(layout) {
     return getFreePourOptionIndex(layout) + 1
+}
+
+function getNewOptionIndex(layout) {
+    return getManualOptionIndex(layout) + 1
 }
 
 // { mode, profileIndex, pourOverProfileIndex, profileCount, pourOverProfileCount }
@@ -38,6 +42,7 @@ function getActiveHomeOption(o) {
     if (o.mode === "pour_over_profile" && o.pourOverProfileCount > 0)
         return getPourOverProfileOptionIndex(o.pourOverProfileIndex === null || o.pourOverProfileIndex === undefined ? 0 : o.pourOverProfileIndex, layout)
     if (o.mode === "free_pour") return getFreePourOptionIndex(layout)
+    if (o.mode === "manual") return getManualOptionIndex(layout)
     if (o.mode === "new") return getNewOptionIndex(layout)
     if (o.profileCount === 0) {
         if (o.pourOverProfileCount > 0) return getPourOverProfileOptionIndex(0, layout)
@@ -49,6 +54,7 @@ function getActiveHomeOption(o) {
 
 function getHomeSelection(option, layout) {
     const newOptionIndex = getNewOptionIndex(layout)
+    const manualOptionIndex = getManualOptionIndex(layout)
     const freePourOptionIndex = getFreePourOptionIndex(layout)
     const bounded = Math.min(Math.max(option, 0), newOptionIndex)
     if (bounded < layout.profileCount) return { mode: "espresso", profileIndex: bounded, pourOverProfileIndex: null }
@@ -56,6 +62,7 @@ function getHomeSelection(option, layout) {
     if (pourOverProfileIndex >= 0 && pourOverProfileIndex < layout.pourOverProfileCount)
         return { mode: "pour_over_profile", profileIndex: null, pourOverProfileIndex: pourOverProfileIndex }
     if (bounded === freePourOptionIndex) return { mode: "free_pour", profileIndex: null, pourOverProfileIndex: null }
+    if (bounded === manualOptionIndex) return { mode: "manual", profileIndex: null, pourOverProfileIndex: null }
     if (bounded === newOptionIndex) return { mode: "new", profileIndex: null, pourOverProfileIndex: null }
     return { mode: "free_pour", profileIndex: null, pourOverProfileIndex: null }
 }

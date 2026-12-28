@@ -7,6 +7,7 @@ import {
   getActiveHomeOption,
   getFreePourOptionIndex,
   getHomeSelection,
+  getManualOptionIndex,
   getNewOptionIndex,
   getPourOverProfileOptionIndex,
   reconcilePourOverCatalogSelection,
@@ -102,7 +103,20 @@ assert.equal(
 assert.equal(getPourOverProfileOptionIndex(0, layout), 5);
 assert.equal(getPourOverProfileOptionIndex(1, layout), 6);
 assert.equal(getFreePourOptionIndex(layout), 7);
-assert.equal(getNewOptionIndex(layout), 8);
+// Manual mode sits on the Home carousel right beside Free Pour and before New.
+// Regression prevented: graduating Manual onto Home without shifting New causes
+// turning past Free Pour to open DefaultProfiles or lose Manual entirely.
+assert.equal(getManualOptionIndex(layout), 8);
+assert.equal(getNewOptionIndex(layout), 9);
+assert.equal(
+  getActiveHomeOption({
+    mode: 'manual',
+    profileIndex: null,
+    pourOverProfileIndex: null,
+    ...layout
+  }),
+  8
+);
 
 assert.deepEqual(getHomeSelection(0, layout), {
   mode: 'espresso',
@@ -125,6 +139,11 @@ assert.deepEqual(getHomeSelection(7, layout), {
   pourOverProfileIndex: null
 });
 assert.deepEqual(getHomeSelection(8, layout), {
+  mode: 'manual',
+  profileIndex: null,
+  pourOverProfileIndex: null
+});
+assert.deepEqual(getHomeSelection(9, layout), {
   mode: 'new',
   profileIndex: null,
   pourOverProfileIndex: null
@@ -140,7 +159,7 @@ assert.deepEqual(createDialProfileHover(4, profiles, 2, 'focus'), {
   from: 'dial',
   type: 'focus'
 });
-for (let option = 5; option <= 8; option += 1) {
+for (let option = 5; option <= 9; option += 1) {
   assert.equal(createDialProfileHover(option, profiles, 2, 'scroll'), null);
 }
 

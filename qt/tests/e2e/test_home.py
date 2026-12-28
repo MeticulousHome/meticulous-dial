@@ -70,8 +70,8 @@ def test_the_home_offers_every_profile_then_free_pour_and_new(screen, backend, s
     screen.wait_for_home()
     # The new profiles arrive with the backend's "profile" events.
     cards = screen.wait_for_cards(names)
-    assert cards[-2:] == ["Free Pour", "new"], cards
-    assert sorted(cards[:-2]) == sorted(espresso), cards
+    assert cards[-3:] == ["Free Pour", "Manual", "new"], cards
+    assert sorted(cards[:-3]) == sorted(espresso), cards
 
     target = sorted(names)[0]
     screen.go_to_card("new")

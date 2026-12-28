@@ -48,9 +48,28 @@ const MANUAL_MAX_TENTHS = 120
 const TRAIL_WINDOW_MS = 400
 const TRAIL_HISTORY_MS = 2000
 
-function clampTenths(tenths) { return Math.max(MANUAL_MIN_TENTHS, Math.min(MANUAL_MAX_TENTHS, tenths)) }
+function clampTenths(tenths, maxTenths) {
+    const upper = typeof maxTenths === "number" && isFinite(maxTenths) && maxTenths > 0 ? maxTenths : MANUAL_MAX_TENTHS
+    return Math.max(MANUAL_MIN_TENTHS, Math.min(upper, tenths))
+}
 function toTenths(bar) { return Math.round(bar * 10) }
 function toBar(tenths) { return tenths / 10 }
+
+function normalizeFraction(value, maxValue) {
+    if (typeof maxValue !== "number" || !isFinite(maxValue) || maxValue <= 0) return 0
+    const v = typeof value === "number" && isFinite(value) ? value : 0
+    return Math.max(0, Math.min(1, v / maxValue))
+}
+
+function computeHorizontalTrail(trail, maxValue) {
+    if (!trail || typeof maxValue !== "number" || !isFinite(maxValue) || maxValue <= 0) return null
+    const fromFrac = normalizeFraction(toBar(trail.fromTenths), maxValue)
+    const toFrac = normalizeFraction(toBar(trail.toTenths), maxValue)
+    const left = Math.min(fromFrac, toFrac)
+    const width = Math.abs(toFrac - fromFrac)
+    if (width <= 0.0001) return null
+    return { left: left, width: width, movingRight: toFrac >= fromFrac }
+}
 
 // Appends a sample, ignoring repeats, and trims history older than TRAIL_HISTORY_MS; the most recent
 // sample always stays.

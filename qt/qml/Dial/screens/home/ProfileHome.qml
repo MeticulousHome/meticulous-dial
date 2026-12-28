@@ -31,12 +31,13 @@ Item {
     readonly property int activeOption: Profiles.activeOption
     readonly property bool loading: !Profiles.profilesLoaded || !Profiles.pourOverLoaded
 
-    // The cards in carousel order: { kind: espresso | pour_over | free_pour | new, profile, name }
+    // The cards in carousel order: { kind: espresso | pour_over | free_pour | manual | new, profile, name }
     readonly property var cards: {
         const list = []
         for (const p of Profiles.mergedProfiles) list.push({ kind: "espresso", profile: p, name: p.name || "" })
         for (const p of Profiles.pourOverProfiles) list.push({ kind: "pour_over", profile: p, name: p.name || "" })
         list.push({ kind: "free_pour", profile: null, name: "Free Pour" })
+        list.push({ kind: "manual", profile: null, name: "Manual" })
         list.push({ kind: "new", profile: null, name: "new" })
         return list
     }
@@ -162,6 +163,7 @@ Item {
         Profiles.selectedPourOverProfileId = null
         Profiles.homeMode = selection.mode
         Profiles.localHoverState = false
+        if (selection.mode === "manual") ManualMode.loadSetupProfile(false)
     }
     function emitProfileHover(option, type) {
         const event = Profiles.dialProfileHover(option, type)
@@ -217,6 +219,12 @@ Item {
             resetPress()
             homeHoverState = false
             Nav.setScreen("freePour")
+            return
+        }
+        if (activeOption === Profiles.manualOptionIndex) {
+            resetPress()
+            homeHoverState = false
+            Nav.setScreen("manualSetup")
             return
         }
         if (selection.mode === "pour_over_profile") {
@@ -278,7 +286,8 @@ Item {
                 Profiles.refetchDefaults()
                 Nav.setScreen("defaultProfiles")
                 Nav.closeBubble()
-            } else if (option === Profiles.freePourOptionIndex || Profiles.homeSelection(option).mode === "pour_over_profile") {
+            } else if (option === Profiles.freePourOptionIndex || option === Profiles.manualOptionIndex || Profiles.homeSelection(option).mode === "pour_over_profile") {
+                if (option === Profiles.manualOptionIndex) ManualMode.loadSetupProfile(false)
                 if (!home.homeHoverState) {
                     home.homeHoverState = true
                     home.transitionDirection = "none"
@@ -363,7 +372,7 @@ Item {
                 Connections {
                     target: home
                     function onBounced() {
-                        const always = card.entry.kind === "free_pour" || card.entry.kind === "new"
+                        const always = card.entry.kind === "free_pour" || card.entry.kind === "manual" || card.entry.kind === "new"
                         if (Math.abs(card.distance) < 2 && (always || !home.homeHoverState)) {
                             bounce.stop()
                             card.bounceX = 0
@@ -413,7 +422,49 @@ Item {
                     radius: 3.018
                     color: card.entry.kind === "espresso" ? ((card.entry.profile.display && card.entry.profile.display.accentColor) || "#e0dcd0")
                          : card.entry.kind === "pour_over" ? ((card.entry.profile.display && card.entry.profile.display.accentColor) || "#1f3340")
-                         : card.entry.kind === "free_pour" ? "#23383f" : "transparent"
+                         : card.entry.kind === "free_pour" ? "#23383f"
+                         : card.entry.kind === "manual" ? "#111214" : "transparent"
+
+                    // Bespoke Manual Mode card graphic: outer Green 300° pressure arc + inner Blue flow bar.
+                    Item {
+                        visible: card.entry.kind === "manual"
+                        anchors.fill: parent
+                        Arc {
+                            anchors.centerIn: parent
+                            radius: 58
+                            lineWidth: 5
+                            startAngle: 30
+                            sweep: 5 / 6
+                            color: "#2a2b2e"
+                        }
+                        Arc {
+                            anchors.centerIn: parent
+                            radius: 58
+                            lineWidth: 5
+                            startAngle: 30
+                            sweep: 0.56
+                            color: Constants.MANUAL_TARGET_COLORS.pressure
+                        }
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: 72
+                            height: 10
+                            radius: 5
+                            color: "#1e2730"
+                            Rectangle {
+                                x: 0; y: 0
+                                width: 42; height: parent.height
+                                radius: 5
+                                color: Constants.MANUAL_TARGET_COLORS.flow
+                            }
+                            Rectangle {
+                                x: 40; y: -3
+                                width: 5; height: 16
+                                radius: 2.5
+                                color: "#ffffff"
+                            }
+                        }
+                    }
 
                     RetryingImage {
                         id: cardImage
