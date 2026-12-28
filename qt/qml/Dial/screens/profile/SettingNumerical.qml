@@ -46,7 +46,8 @@ Item {
                 || (currentTotal <= minimum && gesture === "left"))
             return
         const mTotal = currentTotal + (gesture === "left" ? -config.interval : config.interval)
-        const value = type === "output" ? mTotal : roundPrecision(mTotal, 1)
+        const rounded = type === "output" ? mTotal : roundPrecision(mTotal, 1)
+        const value = gesture === "left" ? Math.max(minimum, rounded) : rounded
         const updated = Object.assign({}, currentSetting, { value: value })
         Profiles.settingsProfile = Object.assign({}, prev, {
             settings: prev.settings.slice(0, index).concat([updated], prev.settings.slice(index + 1))
