@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert';
 
 import {
+  MANUAL_MODE_PROFILE_ID,
   balanceTitleTwoLines,
   createDialProfileHover,
   formatHomeCardTitle,
@@ -11,7 +12,8 @@ import {
   getPourOverProfileOptionIndex,
   reconcilePourOverCatalogSelection,
   removePourOverProfileFromCatalog,
-  resolvePendingProfileSelection
+  resolvePendingProfileSelection,
+  resolveProfileHover
 } from '../src/components/ProfileHomeScreen/homeSelection';
 import { isPourOverProfileEvent } from '../src/features/freePour/profileEvents';
 
@@ -359,6 +361,139 @@ assert.deepEqual(
     pendingTarget: null,
     homeMode: 'new',
     localProfileIndex: 2,
+    localHoverState: false,
+    selectedPourOverProfileId: null
+  }
+);
+
+// Incoming `profileHover` for the hidden Manual mode profile (`MANUAL_MODE_PROFILE_ID`):
+// 1. Regression prevented: on a new machine with no espresso profiles (or after a manual shot),
+//    the backend emits `profileHover` (`type: "focus"`) for the hidden Manual mode profile;
+//    deferring `localHoverState` until the id appeared in `mergedProfiles` left the opening card
+//    ("Free Pour") unselected and the title pill stuck on "Catalog".
+// 2. Expected values come from Constants.js (`MANUAL_MODE_PROFILE_ID`), HomeSelection.js
+//    (`homeMode: "espresso"`, `getActiveHomeOption` mapping an empty espresso catalog to Free Pour),
+//    and ProfileHome.qml (`localHoverState: true` selects the card so NavTitle scrolls its name in).
+// 3. Bug caught: `onProfileHover` delegating unmatched ids solely to `resolvePendingProfileSelection`,
+//    which left `localHoverState: false` and a dangling `pendingTarget` for `MANUAL_MODE_PROFILE_ID`.
+const manualFocusOnFreshMachine = resolveProfileHover(
+  [],
+  [],
+  {
+    homeMode: 'espresso',
+    localProfileIndex: 0,
+    localHoverState: false,
+    selectedPourOverProfileId: null
+  },
+  { id: MANUAL_MODE_PROFILE_ID, type: 'focus' }
+);
+assert.deepEqual(manualFocusOnFreshMachine, {
+  matched: false,
+  pendingTarget: null,
+  homeMode: 'espresso',
+  localProfileIndex: 0,
+  localHoverState: true,
+  selectedPourOverProfileId: null
+});
+assert.equal(
+  getActiveHomeOption({
+    mode: manualFocusOnFreshMachine.homeMode,
+    profileIndex: manualFocusOnFreshMachine.localProfileIndex,
+    pourOverProfileIndex: null,
+    profileCount: 0,
+    pourOverProfileCount: 0
+  }),
+  0
+);
+
+// After a manual shot on a machine with saved profiles, focusing `MANUAL_MODE_PROFILE_ID` keeps
+// the current espresso card selected without queuing a pending target that never arrives.
+assert.deepEqual(
+  resolveProfileHover(
+    profiles,
+    [{ id: 'pour-over-1' }],
+    {
+      homeMode: 'pour_over_profile',
+      localProfileIndex: 2,
+      localHoverState: false,
+      selectedPourOverProfileId: 'pour-over-1'
+    },
+    { id: MANUAL_MODE_PROFILE_ID, type: 'focus' }
+  ),
+  {
+    matched: false,
+    pendingTarget: null,
+    homeMode: 'espresso',
+    localProfileIndex: 2,
+    localHoverState: true,
+    selectedPourOverProfileId: null
+  }
+);
+
+// Pour-over `profileHover` switches cleanly to `pour_over_profile` and clears any pending target.
+assert.deepEqual(
+  resolveProfileHover(
+    profiles,
+    [{ id: 'pour-over-1' }, { id: 'pour-over-2' }],
+    {
+      homeMode: 'espresso',
+      localProfileIndex: 1,
+      localHoverState: true,
+      selectedPourOverProfileId: null
+    },
+    { id: 'pour-over-2', type: 'focus' }
+  ),
+  {
+    matched: true,
+    pendingTarget: null,
+    homeMode: 'pour_over_profile',
+    localProfileIndex: 1,
+    localHoverState: false,
+    selectedPourOverProfileId: 'pour-over-2'
+  }
+);
+
+// An initial `profileHover` arriving before `fetchAllProfiles()` resolves applies `localHoverState`
+// right away and still records `pendingTarget` so `localProfileIndex` lands once profiles load,
+// unless the user is currently on `"new"` waiting for a newly created profile.
+assert.deepEqual(
+  resolveProfileHover(
+    [],
+    [],
+    {
+      homeMode: 'espresso',
+      localProfileIndex: 0,
+      localHoverState: false,
+      selectedPourOverProfileId: null
+    },
+    { id: 'profile-2', type: 'focus' }
+  ),
+  {
+    matched: false,
+    pendingTarget: { id: 'profile-2', hover: 'focus' },
+    homeMode: 'espresso',
+    localProfileIndex: 0,
+    localHoverState: true,
+    selectedPourOverProfileId: null
+  }
+);
+assert.deepEqual(
+  resolveProfileHover(
+    profiles,
+    [],
+    {
+      homeMode: 'new',
+      localProfileIndex: 0,
+      localHoverState: false,
+      selectedPourOverProfileId: null
+    },
+    { id: 'profile-new', type: 'focus' }
+  ),
+  {
+    matched: false,
+    pendingTarget: { id: 'profile-new', hover: 'focus' },
+    homeMode: 'new',
+    localProfileIndex: 0,
     localHoverState: false,
     selectedPourOverProfileId: null
   }

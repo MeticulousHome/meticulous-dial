@@ -5,6 +5,7 @@ pragma Singleton
 // order on the same changes.
 import QtQuick
 import Dial.Native
+import "Constants.js" as Constants
 import "HomeSelection.js" as HomeSelection
 import "DefaultProfilesLogic.js" as DefaultProfilesLogic
 
@@ -352,22 +353,32 @@ QtObject {
 
     // The backend's "profileHover" event from the app ({ type: focus | scroll, id, from }).
     function onProfileHover(type, profileId) {
-        const poMatch = pourOverProfiles.find(p => p.id === profileId)
-        if (poMatch) {
-            _pendingProfileTarget = null
-            localHoverState = false
-            homeMode = "pour_over_profile"
-            selectedPourOverProfileId = profileId
+        const result = HomeSelection.resolveProfileHover(
+            mergedProfiles || [],
+            pourOverProfiles || [],
+            {
+                homeMode: homeMode,
+                localProfileIndex: localProfileIndex,
+                localHoverState: localHoverState,
+                selectedPourOverProfileId: selectedPourOverProfileId
+            },
+            { id: profileId, type: type },
+            Constants.MANUAL_MODE_PROFILE_ID
+        )
+        _pendingProfileTarget = result.pendingTarget
+        if (result.homeMode === "pour_over_profile") {
+            localHoverState = result.localHoverState
+            selectedPourOverProfileId = result.selectedPourOverProfileId
+            homeMode = result.homeMode
             return
         }
-        if (!profileId) {
-            _pendingProfileTarget = null
-            homeMode = "espresso"
-            selectedPourOverProfileId = null
-            localHoverState = type === "focus"
-            return
+        if (result.matched) {
+            localProfileIndex = result.localProfileIndex
+            localProfile = mergedProfiles[result.localProfileIndex] || null
         }
-        _focusEspressoProfile(profileId, type === "focus" ? "focus" : "scroll")
+        homeMode = result.homeMode
+        selectedPourOverProfileId = result.selectedPourOverProfileId
+        localHoverState = result.localHoverState
     }
 
     // reconcilePourOverCatalogSelection (homeSelection.ts), run by the home on catalog changes.
