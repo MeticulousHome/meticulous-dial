@@ -161,6 +161,17 @@ QtObject {
             return data
         }).catch(error => { console.error("Error adding profile:", error && error.message ? error.message : error); throw error })
     }
+    // The backend refused the profile and says why (HTTP 400): show it, the changes are not saved.
+    // Owned by the Profiles singleton so it still fires after PressetSettings unmounts.
+    function showSaveRejection(error) {
+        if (!error || error.status !== 400) return
+        Notifications.addOne({
+            id: "profile-save-rejected",
+            message: "Profile not saved\n\n" + error.message,
+            responses: ["Ok"],
+            timestamp: new Date().toISOString()
+        })
+    }
     function deleteProfile(id) {
         return Api.deleteProfile(id).then(data => { console.log("Profile deleted successfully."); return data })
             .catch(error => { console.error("Error deleting profile:", error && error.message ? error.message : error) })
