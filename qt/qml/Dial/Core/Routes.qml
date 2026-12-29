@@ -15,13 +15,23 @@ QtObject {
     readonly property var activeProfilesTitle: ({ pill: "profiles", name: "getActiveProfilesTitle" })
 
     // selectStatProfileName: the profile of the "start" event may not exist on the Dial.
-    function selectStatProfileName() { return Stats.profile === undefined || Stats.profile === null ? "" : String(Stats.profile) }
+    // During Manual Mode V2, suppress the top pill so the Variation 2 Pressure hero owns the top slot cleanly.
+    function selectStatProfileName() {
+        if (ManualMode.isManualBrew) return ""
+        return Stats.profile === undefined || Stats.profile === null ? "" : String(Stats.profile)
+    }
     function selectPurgeTitle() {
         if (Stats.name === "brewing" && Stats.profile !== "Init Profile") return Stats.profile
+        if (Profiles.profileStarting && (ManualMode.isManualProfile || Profiles.homeMode === "manual"))
+            return "Manual Mode"
         if (Profiles.mergedProfiles && Profiles.profileStarting && Profiles.mergedProfiles[Profiles.localProfileIndex])
             return Profiles.mergedProfiles[Profiles.localProfileIndex].name
         if (Stats.name === "home") return "Raising"
         return "Purging"
+    }
+
+    function selectBrewCompleteTitle() {
+        return ManualMode.isManualProfile ? "" : "Brew complete"
     }
 
     function s(path) { return Qt.resolvedUrl("../screens/" + path) }
@@ -35,7 +45,7 @@ QtObject {
         "wifiModeSettings", "wifiQrMenu", "wifiDetails", "KnownWifi", "deleteKnowWifiMenu", "connectWifiMenu",
         "selectWifi", "connectWifiViaApp", "bug-report", "enterWifiPassword", "quick-settings",
         "heat_timeout_after_shot", "snake", "advancedSettings", "manufacturingSettings", "pressetProfileImage",
-        "deviceInfo", "updateChannel", "idleScreenSettings", "manualSetup", "shot_history", "freePour",
+        "deviceInfo", "updateChannel", "idleScreenSettings", "manualSetup", "manualSetupMenu", "manualSetupEditor", "shot_history", "freePour",
         "guidedPourOver", "freePourHistory", "pourOverSetup", "pourOverSetupEditor", "idle", "brewSettings", "experimentalSettings", "scrollDirections",
         "brewComplete", "factoryReset", "helpUsImprove", "reportContactEmail", "shotDataSharingPrompt",
         "displayAlignment", "screenBrightness"
@@ -98,7 +108,9 @@ QtObject {
         deviceInfo: { url: s("settings/DeviceInfoScreen.qml") },
         updateChannel: { url: s("settings/UpdateChannel.qml") },
         idleScreenSettings: { url: s("settings/IdleScreenSetting.qml") },
-        manualSetup: { url: s("manual/ManualModeSetup.qml"), title: "Manual mode", bottomStatusHidden: true },
+        manualSetup: { url: s("manual/ManualModeSetup.qml"), bottomStatusHidden: true, parent: "profileHome" },
+        manualSetupMenu: { url: s("manual/ManualSetupMenu.qml"), bottomStatusHidden: true },
+        manualSetupEditor: { url: s("manual/ManualSetupEditorScreen.qml"), bottomStatusHidden: true, ignoreAsPrevious: true },
         shot_history: { url: s("brew/ShotGraphScreen.qml"), title: activeProfilesTitle, parent: "profileHome", bottomStatusHidden: true },
         freePour: { url: s("freepour/FreePourScreen.qml"), bottomStatusHidden: true, parent: "profileHome" },
         guidedPourOver: { url: s("freepour/GuidedPourOverScreen.qml"), bottomStatusHidden: true, parent: "profileHome" },
@@ -109,7 +121,7 @@ QtObject {
         brewSettings: { url: s("settings/BrewSettings.qml"), bottomStatusHidden: true },
         experimentalSettings: { url: s("settings/ExperimentalSettings.qml"), bottomStatusHidden: true },
         scrollDirections: { url: s("settings/ScrollDirectionSettings.qml"), bottomStatusHidden: true },
-        brewComplete: { url: s("brew/BrewCompleteScreen.qml"), title: "Brew complete", bottomStatusHidden: true },
+        brewComplete: { url: s("brew/BrewCompleteScreen.qml"), title: selectBrewCompleteTitle, bottomStatusHidden: true },
         factoryReset: { url: s("settings/FactoryReset.qml"), bottomStatusHidden: true },
         helpUsImprove: { url: s("support/HelpUsImprove.qml"), bottomStatusHidden: true },
         // Only ever reached from the bug report bubble, which it reopens itself.

@@ -39,6 +39,7 @@ Item {
     readonly property var selectedPoint: count ? samples[Math.min(selectedIndex, count - 1)] : null
     readonly property real startTime: count ? samples[0].time : 0
     readonly property real endTime: count ? samples[count - 1].time : 0
+    readonly property real finalWeight: count ? valueOf(samples[count - 1], "weight") : NaN
     readonly property int gestureProgress: shot ? Math.round(Math.max(0, count - 1) / 50) : 0
 
     // Test probes: whether the graph shows a shot, and what the selection reads.
@@ -237,9 +238,10 @@ Item {
                 unit: "s"
             }
 
-            // SelectionIndicator
+            // SelectionIndicator (hidden in static post-brew preview where the knob controls Save / Do not save)
             Item {
                 id: selection
+                visible: !graph.isStatic
                 readonly property real selectedX: graph.count && graph.endTime > graph.startTime
                                                   ? (graph.selectedPoint.time - graph.startTime) * (graph.graphWidth / (graph.endTime - graph.startTime)) : 0
                 readonly property real indexPercentage: graph.count ? graph.selectedIndex / graph.count : 0
@@ -287,10 +289,10 @@ Item {
             }
         }
 
-        // GraphLabels: flow, pressure, weight, 15 px apart, centered: the name (Mono 15 px, 3 px spacing,
-        // upper case) over a 10 px colour square and the value (Mono 16 px), 5 px apart.
+        // GraphLabels: flow, pressure, weight, 15 px apart, centered (hidden in static preview).
         Row {
             id: labels
+            visible: !graph.isStatic
             anchors.horizontalCenter: parent.horizontalCenter
             y: graph.wrapperHeight + 10
             spacing: 15

@@ -31,6 +31,7 @@ Item {
         { key: "delete_pour_over_profile", label: "Delete profile", longpress: true, hasSeparator: true }
     ])
     readonly property var pourOverSetupSetting: ({ key: "pour_over_setup", label: "Pour Over Setup", hasSeparator: true })
+    readonly property var manualSetupSetting: ({ key: "manual_setup", label: "Manual Setup", hasSeparator: true })
     readonly property var freePourV2SetupSettings: [
         { key: "pour_over_setup", label: "Pour Over Setup", hasSeparator: true }
     ]
@@ -104,15 +105,23 @@ Item {
                 : freePourInProgressSettings
             break
         }
+        case "manualSetup": {
+            const baseDefaults = defaultSettings.filter(item => item.key !== "brew_config")
+            settings = [manualSetupSetting].concat(backAvailable ? [prevScreenSetting] : [], baseDefaults)
+            break
+        }
         default: {
             const requiresProfileContext = Profiles.profiles.length > 0 && currentScreen === "profileHome" && Profiles.homeMode === "espresso"
             const requiresFreePourContext = currentScreen === "profileHome" && Profiles.homeMode === "free_pour"
+            const requiresManualHomeContext = currentScreen === "profileHome" && Profiles.homeMode === "manual"
             const requiresPourOverProfileContext = currentScreen === "profileHome" && Profiles.homeMode === "pour_over_profile"
             const context = Profiles.localProfile && Profiles.localProfile.temporary
                             ? profileContextSettings.filter(c => c.key !== "delete") : profileContextSettings
             const isPourOverHome = requiresFreePourContext || requiresPourOverProfileContext
             const baseDefaults = isPourOverHome
                 ? defaultSettings.map(item => item.key === "brew_config" ? pourOverSetupSetting : item)
+                : requiresManualHomeContext
+                ? defaultSettings.map(item => item.key === "brew_config" ? manualSetupSetting : item)
                 : defaultSettings
             settings = [].concat(requiresProfileContext ? context : [],
                                  requiresFreePourContext ? freePourContextSettings : [],
@@ -287,6 +296,10 @@ Item {
                 break
             case "pour_over_setup":
                 Nav.openBubble("pourOverSetup")
+                break
+            case "manual_setup":
+                ManualMode.loadSetupProfile(false)
+                Nav.openBubble("manualSetupMenu")
                 break
             case "resume_free_pour":
                 console.log("[free-pour] context_closed", JSON.stringify({ action: "resume" }))

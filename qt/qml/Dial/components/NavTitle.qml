@@ -80,7 +80,10 @@ Item {
         readonly property bool marquee: (isHome && scroll) || !isHome
         readonly property string name: {
             let t = isHome && shownCard.mode === "free_pour" ? "Free Pour"
+                  : isHome && shownCard.mode === "manual" ? "Manual"
                   : isHome && shownCard.mode === "pour_over_profile" ? ((shownPourOver && shownPourOver.name) || "Pour Over")
+                  : (Nav.screen === "heating" && (ManualMode.isManualProfile || Profiles.homeMode === "manual")) ? "Manual Mode"
+                  : (Nav.screen === "heating" && Stats.profile && Stats.profile !== "Init Profile") ? String(Stats.profile)
                   : ((Profiles.localProfile && Profiles.localProfile.name) || "")
             if (t.length > 40) t = t.slice(0, 40) + "..."
             return t

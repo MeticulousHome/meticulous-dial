@@ -191,10 +191,13 @@ def wait_for_route_shown(screen, names, after, timeout_s=15):
 
 
 def reseed_manual_profile(backend):
-    """The manual profile as the backend seeds it: 90 °C, no weight stop, pressure first."""
+    """The manual profile as the backend seeds it: 90 °C, no weight stop, default stage limits, pressure first."""
     _, profile = backend.get(f"/api/v1/profile/get/{MANUAL_PROFILE_ID}")
     if profile and "stages" in profile:
-        stages = sorted(profile["stages"], key=lambda s: s["type"] != "pressure")
+        stages = [
+            {**s, "limits": [], "dynamics": {**(s.get("dynamics") or {}), "points": [[0, 0]]}}
+            for s in sorted(profile["stages"], key=lambda s: s["type"] != "pressure")
+        ]
         backend.post("/api/v1/profile/save", {**profile, "temperature": 90, "final_weight": 2000, "stages": stages})
 
 
@@ -647,20 +650,27 @@ def open_manual_setup_directly(screen):
     screen.wait_for_home()
     screen.c.call({"cmd": "screen", "name": "manualSetup"})
     screen.wait_for_route("manualSetup")
-    deadline = time.monotonic() + 10
-    while time.monotonic() < deadline and screen.probe("manualStep") == "loading":
-        time.sleep(0.1)
+    wait_probe(screen, "manualStep", "ready")
+    screen.wait_for_text("Press to start")
 
 
 def test_manual_mode_is_reached_from_the_experimental_menu(screen, backend):
-    """Protects: the way into manual mode (integration journey "manual-brew", first half): context menu,
-    Experimental, Manual mode, then the three answers on a machine that never saved the manual profile
-    start it on pressure with 90 °C and no weight stop.
-
-    Breaks when the settings group's Experimental menu does not open the setup (xfail until it is ported).
+    """Protects: the ways into manual mode (integration journey "manual-brew", first half): holding the
+    home carousel's Manual card, or opening context menu -> Experimental -> Manual mode, lands on the
+    Manual Mode V2 Ready screen ("MANUAL MODE", "90°C · Free", "PRESSURE", "Press to start") and a push
+    starts the manual profile on pressure with 90 °C and no weight stop.
     """
     reseed_manual_profile(backend)
     screen.wait_for_home()
+    screen.go_to_card("Manual")
+    screen.controls.hold(2.2)
+    screen.wait_for_route("manualSetup")
+    wait_probe(screen, "manualStart", "pressure")
+    screen.wait_for_text("90°C · Free")
+    screen.wait_for_text("Press to start")
+    screen.controls.double_push()
+    screen.wait_for_home()
+
     screen.controls.context()
     screen.select("Experimental")
     screen.wait_for_bubble("experimentalSettings")
@@ -669,81 +679,131 @@ def test_manual_mode_is_reached_from_the_experimental_menu(screen, backend):
     screen.select("Manual mode")
     screen.wait_for_route("manualSetup")
     screen.wait_for_bubble_closed()
-    screen.wait_for_text("Click to continue")
-    screen.controls.push()  # temperature: keep it
-    screen.wait_for_text("Click to continue")
-    screen.controls.push()  # output: as saved
-    screen.wait_for_focus("Start on pressure")
+    wait_probe(screen, "manualStart", "pressure")
+    screen.wait_for_text("90°C · Free")
+    screen.wait_for_text("PRESSURE")
+    screen.wait_for_text("Press to start")
     before = len(screen.state()["history"])
     screen.controls.push()
     try:
         wait_for_route_shown(screen, ["heating", "manual-purge"], before)
         _, profile = backend.get(f"/api/v1/profile/get/{MANUAL_PROFILE_ID}")
         assert profile["manual"] is True and profile["stages"][0]["type"] == "pressure", profile
+        assert profile["temperature"] == 90 and profile["final_weight"] == 2000, profile
     finally:
         stop_machine(backend, screen)
+        reseed_manual_profile(backend)
 
 
 def test_the_manual_setup_saves_the_three_answers_and_starts_the_shot(screen, backend):
-    """Protects: the manual setup's gauges and its start: temperature in half degrees, the final weight
-    turned off by a long press and back on where it was, the start control, and the manual profile saved
-    with exactly those answers before the shot starts."""
+    """Protects: the Manual Mode V2 rotary setup editors (`ManualSetupMenu` + `ManualSetupEditorScreen`)
+    and Ready screen start toggle: temperature in half degrees, weight stop stepped from Off (10.0 g minimum
+    enabled, long press back to Off), per-stage max flow limit, toggling start control to FLOW on the Ready
+    screen, and saving the manual profile with those exact values before starting the shot."""
     reseed_manual_profile(backend)
-    open_manual_setup_directly(screen)
     _, saved = backend.get(f"/api/v1/profile/get/{MANUAL_PROFILE_ID}")
-    temperature = screen.probe("manualTemperature")
-    assert temperature == saved["temperature"]
-    screen.wait_for_text("Click to continue")
-    screen.controls.right(3)
-    assert screen.probe("manualTemperature") == min(99, temperature + 1.5)
-    screen.controls.push()
-    wait_probe(screen, "manualStep", "output")
-
-    screen.controls.long_push()
+    open_manual_setup_directly(screen)
+    wait_probe(screen, "manualTemperature", saved["temperature"])
     wait_probe(screen, "manualWeight", 2000)
-    screen.wait_for_text("Off")
-    screen.wait_for_text("Rotate knob to set weight")
-    screen.controls.right()
-    wait_probe(screen, "manualWeight", 36)       # back where it was, or 36 g
-    screen.wait_for_text("Long press disables the final weight")
-    screen.controls.right(4)
-    wait_probe(screen, "manualWeight", 38)
-    screen.controls.long_push()
-    screen.wait_for_text("Off")
-    screen.controls.left()
-    wait_probe(screen, "manualWeight", 38)
+    temperature = screen.probe("manualTemperature")
+    expected_temp = min(99, temperature + 1.5)
+
+    # Open QuickSettings -> Manual Setup submenu.
+    screen.controls.context()
+    screen.wait_for_bubble("quick-settings")
+    screen.select("Manual Setup")
+    screen.wait_for_bubble("manualSetupMenu")
+
+    # Edit Temperature (+1.5 °C).
+    screen.select("Temp:")
+    screen.wait_for_route("manualSetupEditor")
+    screen.wait_for_bubble_closed()
+    wait_probe(screen, "manualEditorKey", "temperature")
+    screen.wait_for_text("Temperature")
+    screen.controls.right(3)
+    wait_probe(screen, "manualEditorValue", expected_temp)
     screen.controls.push()
-    wait_probe(screen, "manualStep", "start")
-    screen.focus("Start on flow")
+    screen.wait_for_route("manualSetup")
+    screen.wait_for_bubble("manualSetupMenu")
+    wait_probe(screen, "manualTemperature", expected_temp)
+
+    # Edit Weight Stop (Off -> 10.0 g -> 12.0 g -> long press Off -> 10.0 g -> 18.0 g).
+    screen.select("Stop:")
+    screen.wait_for_route("manualSetupEditor")
+    screen.wait_for_bubble_closed()
+    wait_probe(screen, "manualEditorKey", "weight")
+    screen.wait_for_text("Weight Stop")
+    screen.wait_for_text("Off")
+    screen.controls.right()
+    wait_probe(screen, "manualEditorValue", 10)
+    screen.controls.right(4)
+    wait_probe(screen, "manualEditorValue", 12)
+    screen.controls.long_push()
+    wait_probe(screen, "manualEditorValue", 2000)
+    screen.wait_for_text("Off")
+    screen.controls.right(17)  # Off -> 10.0 g (1st detent) + 16 * 0.5 g = 18.0 g
+    wait_probe(screen, "manualEditorValue", 18)
+    screen.controls.push()
+    screen.wait_for_route("manualSetup")
+    screen.wait_for_bubble("manualSetupMenu")
+    wait_probe(screen, "manualWeight", 18)
+
+    # Edit Max Flow (10.0 -> 12.0 ml/s).
+    screen.select("Max flow:")
+    screen.wait_for_route("manualSetupEditor")
+    screen.wait_for_bubble_closed()
+    wait_probe(screen, "manualEditorKey", "max_flow")
+    screen.wait_for_text("Max Flow")
+    screen.controls.right(4)
+    wait_probe(screen, "manualEditorValue", 12)
+    screen.controls.push()
+    screen.wait_for_route("manualSetup")
+    screen.wait_for_bubble("manualSetupMenu")
+    wait_probe(screen, "manualMaxFlow", 12)
+
+    # Close submenu, verify Ready summary, twist to FLOW, and press to start.
+    screen.controls.context()
+    screen.wait_for_bubble_closed()
+    screen.wait_for_text("18g")
+    screen.wait_for_text("12 ml/s")
+    wait_probe(screen, "manualStart", "pressure")
+    screen.controls.right()
+    wait_probe(screen, "manualStart", "flow")
+    screen.wait_for_text("FLOW")
+
     before = len(screen.state()["history"])
     screen.controls.push()
     try:
         wait_for_route_shown(screen, ["heating", "manual-purge"], before)
         _, profile = backend.get(f"/api/v1/profile/get/{MANUAL_PROFILE_ID}")
-        assert profile["temperature"] == min(99, temperature + 1.5), profile
-        assert profile["final_weight"] == 38, profile
+        assert profile["temperature"] == expected_temp, profile
+        assert profile["final_weight"] == 18, profile
         assert [s["type"] for s in profile["stages"]] == ["flow", "pressure"], profile["stages"]
+        assert profile["stages"][0]["limits"] == [{"type": "flow", "value": 12}], profile["stages"][0]
+        assert profile["stages"][1]["limits"] == [{"type": "pressure", "value": 9}], profile["stages"][1]
         assert profile["manual"] is True
     finally:
         stop_machine(backend, screen)
         reseed_manual_profile(backend)
 
 
-def test_aborting_the_manual_setup_reopens_the_experimental_menu(screen):
-    """Protects: leaving the manual setup by its Abort option or a double press: back to the screen
-    before it with the Experimental menu open."""
+def test_aborting_the_manual_setup_returns_home_and_discards_unstarted_start_toggle(screen, backend):
+    """Protects: leaving the Manual Mode V2 Ready screen via QuickSettings Back or a double press
+    (`2× PRESS · EXIT`): returns cleanly to `profileHome` with no bubble left open, and an unstarted
+    start-control twist on the Ready screen does not overwrite the backend's saved start order."""
+    reseed_manual_profile(backend)
     open_manual_setup_directly(screen)
-    screen.controls.push()
-    screen.controls.push()
-    wait_probe(screen, "manualStep", "start")
-    screen.focus("Abort")
-    screen.controls.push()
-    screen.wait_for_bubble("experimentalSettings")
-    assert screen.route() == "profileHome"
-    screen.controls.context()
-    screen.wait_for_bubble_closed()
+    wait_probe(screen, "manualStart", "pressure")
+    screen.controls.right()
+    wait_probe(screen, "manualStart", "flow")
+    screen.controls.double_push()
+    screen.wait_for_route("profileHome")
+    assert not screen.bubble_open()
 
     open_manual_setup_directly(screen)
-    screen.controls.double_push()
-    screen.wait_for_bubble("experimentalSettings")
-    assert screen.route() == "profileHome"
+    wait_probe(screen, "manualStart", "pressure")
+    screen.controls.context()
+    screen.wait_for_bubble("quick-settings")
+    screen.select("Back")
+    screen.wait_for_bubble_closed()
+    screen.wait_for_route("profileHome")

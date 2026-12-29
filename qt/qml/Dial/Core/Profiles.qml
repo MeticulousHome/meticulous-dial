@@ -32,7 +32,7 @@ QtObject {
     property int settingsIndex: 0
     property var settingsProfile: null        // ExtendedProfile & { settings: IPresetSetting[] }
     property bool profileStarting: false
-    property string homeMode: "espresso"      // espresso | pour_over_profile | free_pour | new
+    property string homeMode: "espresso"      // espresso | pour_over_profile | free_pour | manual | new
     property var selectedPourOverProfileId: null
 
     property var _pendingProfileTarget: null
@@ -398,6 +398,7 @@ QtObject {
     readonly property int pourOverProfileCount: pourOverProfiles.length
     readonly property var homeLayout: ({ profileCount: profileCount, pourOverProfileCount: pourOverProfileCount })
     readonly property int freePourOptionIndex: HomeSelection.getFreePourOptionIndex(homeLayout)
+    readonly property int manualOptionIndex: HomeSelection.getManualOptionIndex(homeLayout)
     readonly property int newOptionIndex: HomeSelection.getNewOptionIndex(homeLayout)
     readonly property int selectedPourOverProfileIndex: Math.max(pourOverProfiles.findIndex(p => p.id === selectedPourOverProfileId), 0)
     readonly property int activeOption: activeHomeOption(homeMode, localProfileIndex, selectedPourOverProfileIndex)

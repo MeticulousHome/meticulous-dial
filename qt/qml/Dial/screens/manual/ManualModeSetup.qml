@@ -1,49 +1,40 @@
-// Manual mode setup (src/components/ManualModeSetup/ManualModeSetup.tsx): three answers, then the shot
-// starts. The machine keeps one seeded manual profile (Constants.MANUAL_MODE_PROFILE_ID), so this screen
-// edits that document in place: it reads the saved temperature, final weight and stage order back into the
-// gauges (the seeded default when the machine answers 404), writes the three answers, saves, loads and
-// starts it, then goes to the purge (piston above it) or the heating screen. The final weight can be turned
-// off entirely with a long press - a manual shot usually ends on the long press - and the gauge gives way to
-// "Off". Reached from the quick settings' Experimental menu: aborting, a double press or a failed start
-// reopens that menu.
+// Manual mode V2 Ready screen: 1 press starts immediately with remembered defaults (temperature,
+// weight stop, max pressure, max flow, starting control). Twisting toggles starting control
+// between Pressure (Green) and Flow (Blue); pressing Context opens QuickSettings with Manual Setup
+// at the top; double-pressing returns to Home.
 import QtQuick
 import Dial
 import "ManualSetup.js" as ManualSetup
-import "../freepour" as FreePour
 
 Item {
     id: setup
     anchors.fill: parent
     property bool transitioning: false
 
-    // Value gotten from ComplexProfileConverter.head_template on 'prepare' stage, the same rule the profile
-    // settings screen starts a shot with.
+    // Value from ComplexProfileConverter.head_template on 'prepare' stage.
     readonly property int pistonOnPurgePosition: 73
-    readonly property var startOptions: [
-        { key: "pressure", label: "Start on pressure" },
-        { key: "flow", label: "Start on flow" },
-        { key: "abort", label: "Abort" }
-    ]
 
-    property var profile: null                  // the manual profile once read back
-    property string step: "temperature"         // temperature | output | start
-    property real temperature: 0
-    property real finalWeight: 0
-    property string start: "pressure"           // pressure | flow | abort
-    property var previousEnabledWeight: null
     property bool starting: false
     property bool requiresPurge: false
+    property bool awaitingPressDown: true
     property bool _alive: true
 
-    readonly property int activeStartIndex: Math.max(0, startOptions.findIndex(option => option.key === start))
+    readonly property bool isFlow: ManualMode.setupStart === "flow"
+    readonly property color channelColor: isFlow
+        ? Constants.MANUAL_TARGET_COLORS.flow
+        : Constants.MANUAL_TARGET_COLORS.pressure
+    readonly property string pillText: ManualSetup.formatReadyPill(ManualMode.setupTemperature, ManualMode.setupFinalWeight)
+    readonly property string maxPressureText: ManualSetup.formatCompactNumber(ManualMode.setupMaxPressure) + " bar"
+    readonly property string maxFlowText: ManualSetup.formatCompactNumber(ManualMode.setupMaxFlow) + " ml/s"
 
     // Test probes
-    readonly property string dialProbe_manualStep: profile ? step : "loading"
-    readonly property real dialProbe_manualTemperature: temperature
-    readonly property real dialProbe_manualWeight: finalWeight
-    readonly property string dialProbe_manualStart: start
+    readonly property string dialProbe_manualStep: "ready"
+    readonly property real dialProbe_manualTemperature: ManualMode.setupTemperature
+    readonly property real dialProbe_manualWeight: ManualMode.setupFinalWeight
+    readonly property real dialProbe_manualMaxPressure: ManualMode.setupMaxPressure
+    readonly property real dialProbe_manualMaxFlow: ManualMode.setupMaxFlow
+    readonly property string dialProbe_manualStart: ManualMode.setupStart
 
-    // requiresPurge: the piston sits above the purge position.
     function syncPurge() {
         const pos = Stats.sensorData.m_pos
         requiresPurge = !!pos && pos < pistonOnPurgePosition
@@ -53,68 +44,65 @@ Item {
         function onSensorDataChanged() { setup.syncPurge() }
     }
 
-    // useDimScreen: the screen dims when the Dial goes idle here and lights up again.
+    // OLED burn-in & sleep safety: unattended Ready screen returns to idle sleep.
+    function checkIdle() {
+        if (!Idle.isIdle || starting) return
+        Nav.closeBubble()
+        Nav.setScreen("idle")
+    }
     Connections {
         target: Idle
-        function onIsIdleChanged() {
-            Api.setBrightness({ brightness: Idle.isIdle ? 0 : 1 }).catch(error => console.error("Error setting brightness", error && error.message))
-        }
+        function onIsIdleChanged() { setup.checkIdle() }
     }
 
-    // The profile is the machine's, so the gauges only mean anything once it has been read back. A machine
-    // that has never seen manual mode answers 404, and the seeded document stands in until the first save.
     Component.onCompleted: {
         syncPurge()
-        Api.getProfile(ManualSetup.MANUAL_MODE_PROFILE_ID).then(data => {
-            return data && typeof data === "object" && !("error" in data) ? data : ManualSetup.defaultManualProfile()
-        }, error => {
-            console.error("Could not read the manual profile:", error && error.message ? error.message : error)
-            return ManualSetup.defaultManualProfile()
-        }).then(loaded => {
-            if (!setup._alive) return
-            setup.temperature = loaded.temperature
-            setup.finalWeight = loaded.final_weight
-            setup.previousEnabledWeight = ManualSetup.isWeightDisabled(loaded.final_weight) ? null : loaded.final_weight
-            setup.start = ManualSetup.startControlOf(loaded)
-            setup.profile = loaded
-        })
+        checkIdle()
+        ManualMode.loadSetupProfile(true)
     }
     Component.onDestruction: _alive = false
 
-    // The screen is reached from the quick-settings Experimental menu, so leaving it - aborting,
-    // double-clicking or failing to start - reopens that menu rather than the profile list.
-    function backToMenu() {
-        Nav.setScreen(Nav.prev || "profileHome")
-        Nav.setBubbleDisplay({ visible: true, component: "experimentalSettings" })
+    function exitToHome() {
+        Nav.closeBubble()
+        Nav.setScreen("profileHome")
     }
 
     function isError(data) { return !!(data && typeof data === "object" && "error" in data) }
     function message(error) { return error && error.message ? error.message : String(error) }
 
     function confirm() {
-        if (starting || !profile || start === "abort") return
+        if (starting) return
         starting = true
-        const applied = ManualSetup.applyManualSetup(profile, { temperature: temperature, finalWeight: finalWeight, start: start })
+        const applied = ManualMode.buildAppliedSetupProfile()
+        ManualMode.setupProfile = applied
         const fail = () => {
             if (!setup._alive) return
             setup.starting = false
-            setup.backToMenu()
         }
-        // saveProfile / loadProfileData / startProfile (src/api/profile.ts) answer undefined on an error.
-        Api.saveProfile(applied).catch(error => { console.error("SaveProfile error: ", message(error)); return undefined }).then(saved => {
+        Api.saveProfile(applied).catch(error => {
+            console.error("SaveProfile error: ", message(error))
+            return undefined
+        }).then(saved => {
             if (!saved || isError(saved)) {
                 console.error("Failed saving the manual profile")
                 fail()
                 return
             }
-            return Api.loadProfileFromJSON(applied).catch(error => { console.error("LoadProfileData error: ", message(error)); return undefined }).then(loaded => {
+            return Api.loadProfileFromJSON(applied).catch(error => {
+                console.error("LoadProfileData error: ", message(error))
+                return undefined
+            }).then(loaded => {
                 if (!(typeof loaded === "object" && loaded && "name" in loaded)) {
                     console.error("Failed loading the manual profile")
                     fail()
                     return
                 }
+                Profiles.lastProfile = { profile: applied, load_time: Date.now() / 1000 }
                 Profiles.profileStarting = true
-                return Api.executeAction("start").catch(error => { console.error("Start profile error: ", message(error)); return undefined }).then(response => {
+                return Api.executeAction("start").catch(error => {
+                    console.error("Start profile error: ", message(error))
+                    return undefined
+                }).then(response => {
                     if (response && !isError(response)) {
                         Nav.setScreen(setup.requiresPurge ? "manual-purge" : "heating")
                         return
@@ -127,105 +115,153 @@ Item {
         })
     }
 
-    function turn(direction) {
-        if (step === "temperature") {
-            temperature = ManualSetup.nextTemperature(temperature, direction)
-            return
-        }
-        if (step === "output") {
-            const next = ManualSetup.nextWeight(finalWeight, previousEnabledWeight, direction)
-            previousEnabledWeight = next
-            finalWeight = next
-            return
-        }
-        const index = startOptions.findIndex(option => option.key === start)
-        const next = direction === "left" ? index - 1 : index + 1
-        start = startOptions[Math.min(Math.max(next, 0), startOptions.length - 1)].key
+    function toggleStartControl() {
+        const next = ManualMode.setupStart === "flow" ? "pressure" : "flow"
+        ManualMode.setupStart = next
     }
 
     GestureHandler {
-        enabled: !(Nav.bubbleInterceptsGesture || !setup.profile)
-        onTurnLeft: setup.turn("left")
-        onTurnRight: setup.turn("right")
-        onLongEncoder: {
-            if (setup.step !== "output") return
-            if (!ManualSetup.isWeightDisabled(setup.finalWeight)) setup.previousEnabledWeight = setup.finalWeight
-            setup.finalWeight = ManualSetup.MANUAL_WEIGHT_DISABLED
-        }
-        // click is the short push the machine reports on release. pressDown fires the moment the knob goes
-        // down, before a long press is known to be one, so accepting on it turned every long press on the
-        // weight step into an accept and the Off gesture never reached the gauge.
+        enabled: !Nav.bubbleInterceptsGesture && !setup.starting
+        onPressDown: setup.awaitingPressDown = false
+        onTurnLeft: setup.toggleStartControl()
+        onTurnRight: setup.toggleStartControl()
         onClick: {
-            if (setup.step === "temperature") {
-                setup.step = "output"
-                return
-            }
-            if (setup.step === "output") {
-                setup.step = "start"
-                return
-            }
-            if (setup.start === "abort") {
-                setup.backToMenu()
+            if (setup.awaitingPressDown) {
+                setup.awaitingPressDown = false
                 return
             }
             setup.confirm()
         }
-        onDoubleClick: setup.backToMenu()
+        onDoubleClick: setup.exitToHome()
     }
 
-    LoadingScreen {
-        visible: !setup.profile
+    // Pure black OLED canvas (Earned Rings Only: no decorative ring on static mode-choice screens)
+    Rectangle {
+        anchors.fill: parent
+        color: Theme.black
     }
 
-    ManualGauge {
-        visible: !!setup.profile && setup.step === "temperature"
-        unit: "celcius"
-        maxValue: ManualSetup.MANUAL_TEMPERATURE_MAX
-        precision: 1
-        value: setup.temperature
-    }
-    ManualGauge {
-        visible: !!setup.profile && setup.step === "output" && !ManualSetup.isWeightDisabled(setup.finalWeight)
-        unit: "gram"
-        maxValue: ManualSetup.MANUAL_WEIGHT_MAX
-        precision: 1
-        value: setup.finalWeight
-    }
-    // OffValue: "Off" in ABC Diatype Mono 140 px (96 px line), yellow, centered.
-    FreePour.FpText {
-        visible: !!setup.profile && setup.step === "output" && ManualSetup.isWeightDisabled(setup.finalWeight)
-        y: (480 - 96) / 2
-        mono: true
-        tabular: false
-        lineHeightPx: 96
-        font.pixelSize: 140
-        color: "#f5c444"
-        text: "Off"
-    }
-    // Legend: anchored by its bottom edge 74 px up; a second line stacks above the first, 7 px apart.
-    Item {
-        visible: !!setup.profile && setup.step !== "start"
-        readonly property var lines: setup.step === "output" ? [ManualSetup.outputStepHint(setup.finalWeight), "Click to continue"] : ["Click to continue"]
-        width: 480
-        height: lines.length * 15 + (lines.length - 1) * 7
-        y: 480 - 74 - height
-        Repeater {
-            model: parent.lines.length
-            FreePour.FpText {
-                required property int index
-                y: index * (15 + 7)
-                tabular: false
-                font.pixelSize: 15
-                letterSpacingPx: 1.125
-                color: "#808080"
-                text: parent.lines[index]
-            }
+    // Signature Legacy NavTitle hairline capsule (230 x 26, y = 58)
+    Rectangle {
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 58
+        width: 230
+        height: 26
+        radius: 13
+        color: "transparent"
+        border.color: Theme.pillBorder
+        border.width: 1
+
+        Text {
+            anchors.centerIn: parent
+            text: "MANUAL MODE"
+            color: Theme.white
+            font.family: Theme.fontMono
+            font.weight: Font.Light
+            font.pixelSize: 16
+            font.letterSpacing: 3.0
         }
     }
-    OptionsMenu {
-        visible: !!setup.profile && setup.step === "start"
-        width: 480
-        options: setup.startOptions
-        activeIndex: setup.activeStartIndex
+
+    // Remembered temperature + weight stop cleanly below NavTitle
+    Text {
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 114
+        text: setup.pillText
+        color: Theme.gray7
+        font.family: Theme.fontMono
+        font.pixelSize: 18
+        font.letterSpacing: 1.4
+    }
+
+    // Center focal control selector: `‹ PRESSURE ›` (Green) ↔ `‹ FLOW ›` (Blue)
+    Row {
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 196
+        spacing: 20
+
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: "‹"
+            color: Theme.menuGray
+            font.family: Theme.fontRegular
+            font.pixelSize: 30
+            font.weight: Font.Light
+        }
+
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: setup.isFlow ? "FLOW" : "PRESSURE"
+            color: setup.channelColor
+            font.family: Theme.fontMono
+            font.pixelSize: 44
+            font.weight: Font.Light
+            font.letterSpacing: 2.4
+            Behavior on color { ColorAnimation { duration: 180 } }
+        }
+
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: "›"
+            color: Theme.menuGray
+            font.family: Theme.fontRegular
+            font.pixelSize: 30
+            font.weight: Font.Light
+        }
+    }
+
+    // Quiet limits readout directly below: `9 bar · 10 ml/s` in canonical telemetry colors
+    Row {
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 278
+        spacing: 10
+
+        Text {
+            text: setup.maxPressureText
+            color: Constants.MANUAL_TARGET_COLORS.pressure
+            opacity: setup.isFlow ? 0.65 : 0.92
+            font.family: Theme.fontMono
+            font.pixelSize: 20
+            font.weight: Font.Normal
+            Behavior on opacity { NumberAnimation { duration: 180 } }
+        }
+
+        Text {
+            text: "·"
+            color: Theme.menuGray
+            font.family: Theme.fontMono
+            font.pixelSize: 20
+        }
+
+        Text {
+            text: setup.maxFlowText
+            color: Constants.MANUAL_TARGET_COLORS.flow
+            opacity: setup.isFlow ? 0.92 : 0.65
+            font.family: Theme.fontMono
+            font.pixelSize: 20
+            font.weight: Font.Normal
+            Behavior on opacity { NumberAnimation { duration: 180 } }
+        }
+    }
+
+    // Calm bottom cream prompt + standardized exit cue
+    Text {
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 356
+        text: "Press to start"
+        color: Theme.cream
+        font.family: Theme.fontRegular
+        font.pixelSize: 22
+        font.weight: Font.Light
+    }
+
+    Text {
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 392
+        text: "2× PRESS · EXIT"
+        color: Theme.menuGray
+        font.family: Theme.fontMono
+        font.pixelSize: 16
+        font.letterSpacing: 1.4
     }
 }

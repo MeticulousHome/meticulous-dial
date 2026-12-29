@@ -36,11 +36,29 @@ QtObject {
     property bool waterStatus: true
     property bool waitingForActionAlreadySent: false
     property real preheatTimeLeft: 0
+    // Final cup weight latched at extraction end so purge/cup-removal never overwrites it with live scale readings.
+    property real lastExtractedWeight: NaN
 
     // The weight is NaN without a scale (BottomStatus: scaleConnected = !isNaN(sensors.w)).
     readonly property bool scaleConnected: sensors.w !== undefined && sensors.w !== null && !isNaN(sensors.w)
 
-    function setStats(data) { if (data) status = data }
+    function setStats(data) {
+        if (!data) return
+        status = data
+        const stageName = data.name !== undefined && data.name !== null ? String(data.name) : ""
+        if (stageName === "heating" || stageName === "click to start") {
+            lastExtractedWeight = NaN
+        } else if (data.extracting === true && stageName !== "purge") {
+            const w = data.sensors ? Number(data.sensors.w) : NaN
+            if (isFinite(w)) {
+                if (stageName !== "remove cup" && stageName !== "click to purge") {
+                    lastExtractedWeight = w
+                } else if (!isFinite(lastExtractedWeight) || (lastExtractedWeight <= 0.1 && w > 0.5)) {
+                    lastExtractedWeight = w
+                }
+            }
+        }
+    }
     function setSensors(data) { if (data) sensorData = data }
     function setWaterStatus(value) { waterStatus = !!value }
     function setWaitingForAction(value) { waitingForActionAlreadySent = !!value }
