@@ -16,12 +16,18 @@ SocketIO::SocketIO(QObject *parent) : QObject(parent)
 
     // The server pings every pingInterval; without one for pingInterval + pingTimeout the link is dead.
     m_pingWatchdog.setSingleShot(true);
-    connect(&m_pingWatchdog, &QTimer::timeout, this, [this] { m_socket.abort(); });
+    connect(&m_pingWatchdog, &QTimer::timeout, this, [this] {
+        qWarning("socketio ping watchdog timed out; aborting connection");
+        m_socket.abort();
+    });
 
     connect(&m_socket, &QWebSocket::textMessageReceived, this, &SocketIO::onText);
     connect(&m_socket, &QWebSocket::disconnected, this, [this] {
+        const bool wasConnected = m_connected;
         m_pingWatchdog.stop();
         setConnected(false);
+        if (wasConnected)
+            qWarning("socketio disconnected; scheduling reconnect backoff_ms=%d", m_backoffMs);
         scheduleReconnect();
     });
     // Qt 6.4 names it error(); errorOccurred() came in 6.5.
@@ -83,10 +89,12 @@ void SocketIO::setConnected(bool connected)
         return;
     m_connected = connected;
     emit connectedChanged();
-    if (connected)
+    if (connected) {
+        qInfo("socketio connected");
         emit connectedToServer();
-    else
+    } else {
         emit disconnectedFromServer();
+    }
 }
 
 void SocketIO::emitEvent(const QString &name, const QVariant &data)

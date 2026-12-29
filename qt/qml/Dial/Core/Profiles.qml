@@ -69,7 +69,7 @@ QtObject {
     function refetch() {
         if (_fetchingProfiles) { _refetchQueued = true; return }
         _fetchingProfiles = true
-        _retry(() => Api.fetchAllProfiles()).then(list => {
+        _retry(() => Api.fetchAllProfiles({ timeout: 15000, pool: "general" })).then(list => {
             if (list && list.error) throw new Error(list.error)
             profiles = list || []
             profilesLoaded = true
@@ -85,7 +85,7 @@ QtObject {
     property Timer _profilesRetry: Timer { interval: 5000; repeat: false; onTriggered: ctx.refetch() }
 
     function refetchLast() {
-        _retry(() => Api.getLastProfile()).then(last => {
+        _retry(() => Api.getLastProfile({ timeout: 15000, pool: "general" })).then(last => {
             if (last && last.error) throw new Error(last.error)
             lastProfile = last || null
             _recomputeMerged()

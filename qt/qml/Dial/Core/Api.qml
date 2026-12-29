@@ -16,8 +16,10 @@ QtObject {
 
     function url(path) { return base + path }
 
-    // A request; options: { timeout (ms), raw (resolve with the response text), headers, isolated }.
+    // A request; options: { timeout (ms), raw (resolve with the response text), headers, isolated, pool }.
     // The isolated pool handles bounded backend GETs and JSON POSTs for the sleep clock and home start.
+    // The general pool handles bounded background/UI GETs on a separate QNetworkAccessManager so they
+    // neither wedge QML's shared XHR pool nor contend with hold-to-start.
     // Its noReplay option makes a POST's upload non-rewindable.
     function request(method, path, body, options) {
         options = options || {}
@@ -42,12 +44,16 @@ QtObject {
                              message: (data && data.error) || (data && data.message) || ("HTTP " + status + " " + method + " " + path) })
                 }
             }
-            if (options.isolated) {
+            if (options.isolated || options.pool === "general") {
                 const traceId = options.traceWifiConfigDispatch ? options.traceWifiConfigDispatch() : ""
-                Native.requestBackendWithTimeout(method, path, body == null ? "" : JSON.stringify(body), options.timeout,
-                                                 !!options.noReplay,
-                                                 (status, text, timedOut) => timedOut ? timeout() : complete(status, text),
-                                                 traceId)
+                const onDone = (status, text, timedOut) => timedOut ? timeout() : complete(status, text)
+                if (options.isolated) {
+                    Native.requestBackendWithTimeout(method, path, body == null ? "" : JSON.stringify(body), options.timeout,
+                                                     !!options.noReplay, onDone, traceId)
+                } else {
+                    Native.requestGeneralWithTimeout(method, path, body == null ? "" : JSON.stringify(body), options.timeout,
+                                                     onDone, traceId)
+                }
                 return
             }
             const xhr = new XMLHttpRequest()
@@ -113,14 +119,14 @@ QtObject {
     function startProfile(timeout) {
         return post(v + "/action/start", {}, { timeout: timeout, isolated: true, noReplay: true })
     }
-    function listProfiles() { return get(v + "/profile/list") }
-    function fetchAllProfiles() { return get(v + "/profile/list?full=true") }
+    function listProfiles(options) { return get(v + "/profile/list", options) }
+    function fetchAllProfiles(options) { return get(v + "/profile/list?full=true", options) }
     function saveProfile(profile) { return post(v + "/profile/save", profile) }
     function loadProfileFromJSON(profile, options) { return post(v + "/profile/load", profile, options) }
     function loadProfileByID(id) { return get(v + "/profile/load/" + id) }
     function getProfile(id) { return get(v + "/profile/get/" + id) }
     function deleteProfile(id) { return del(v + "/profile/delete/" + id) }
-    function getLastProfile() { return get(v + "/profile/last") }
+    function getLastProfile(options) { return get(v + "/profile/last", options) }
     function getProfileDefaultImages() { return get(v + "/profile/image") }
     function getDefaultProfiles() { return get(v + "/profile/defaults") }
     // A profile's image: the backend's own path ("/api/v1/profile/image/x.png") or a bare image name.
@@ -136,13 +142,13 @@ QtObject {
     function acknowledgeNotification(data) { return post(v + "/notifications/acknowledge", data) }
 
     // ---- settings and machine
-    function getSettings(name) { return get(v + "/settings/" + (name || "")) }
+    function getSettings(name, options) { return get(v + "/settings/" + (name || ""), options) }
     function updateSetting(setting) { return post(v + "/settings/", setting) }
     function getManufacturingMenuItems() { return request("GET", v + "/manufacturing", null, { withStatus: true }) }
     function updateManufacturingSettings(setting) { return post(v + "/manufacturing", setting) }
     function getDeviceInfo() { return get(v + "/machine") }
     function setBrightness(brightness) { return post(v + "/machine/backlight", brightness) }
-    function getOSStatus() { return get(v + "/machine/OS_update_status") }
+    function getOSStatus(options) { return get(v + "/machine/OS_update_status", options) }
     function getRootPassword() { return get(v + "/machine/root-password") }
     // setTime(Date): the backend takes the date as an ISO string.
     function setTime(date) { return post(v + "/machine/time", { date: date.toISOString() }) }

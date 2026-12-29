@@ -55,6 +55,12 @@ public:
     Q_INVOKABLE void requestBackendWithTimeout(const QString &method, const QString &path,
                                                const QString &json, int timeoutMs, bool noReplay,
                                                const QJSValue &complete, const QString &wifiTraceId = QString());
+    // Dedicated timed HTTP/1.1 pool for general backend GETs (Wi-Fi settings, profiles, settings,
+    // OS status) so a stalled response cannot spin forever or wedge QML's shared XHR pool, while
+    // keeping `m_backendRequests` strictly isolated for idle Wi-Fi and hold-to-start.
+    Q_INVOKABLE void requestGeneralWithTimeout(const QString &method, const QString &path,
+                                               const QString &json, int timeoutMs,
+                                               const QJSValue &complete, const QString &wifiTraceId = QString());
 
     // ready / home_ready: the markers other services wait for.
     Q_INVOKABLE void ready();
@@ -81,11 +87,15 @@ public:
 private:
     void loadStorage();
     void saveStorage() const;
+    void sendTimedRequest(QNetworkAccessManager *manager, const QString &method, const QString &path,
+                          const QString &json, int timeoutMs, bool noReplay, const QJSValue &complete,
+                          const QString &wifiTraceId, bool logTimeout);
 
     Options m_options;
     QJsonObject m_storage;
     QElapsedTimer m_clock;
     QNetworkAccessManager *m_backendRequests;
+    QNetworkAccessManager *m_generalRequests;
     quint64 m_lastCpuTicks = 0;
     quint64 m_lastTotalTicks = 0;
 };
