@@ -3,6 +3,13 @@
 // the 480x480 OLED Refined Approach A Pour Over V2 view (PourOverV2Screen.qml).
 
 const MIN_FONT_PX = 18
+const DIAL_DIAMETER_PX = 480
+const DIAL_CENTER_PX = 240
+// Safe circular radii inside the 480x480 round bezel:
+// - With PourOverRing (ringRadius=222, trackWidth=10, notch inner tip=211): 198px leaves >=13px margin.
+// - Without outer ring (history/setup overlays): 216px leaves >=24px inside the 240px bezel chamfer.
+const DIAL_SAFE_RADIUS_WITH_RING = 198
+const DIAL_SAFE_RADIUS_NO_RING = 216
 const RING_START_ANGLE_DEG = 30
 const RING_SWEEP_DEG = 300
 const FREE_POUR_MAX_RATIO = 20
@@ -62,6 +69,17 @@ function clamp(value, lo, hi) {
 function roundTenth(value) {
     if (!Number.isFinite(value)) return 0
     return Math.round(value * 10) / 10
+}
+
+// Maximum safe horizontal width for a centered element occupying vertical band [y, y + height]
+// inside the 480x480 circular OLED display (either inside PourOverRing or bare bezel).
+function safeChordWidth(y, height, withRing) {
+    const radius = withRing ? DIAL_SAFE_RADIUS_WITH_RING : DIAL_SAFE_RADIUS_NO_RING
+    const top = Number.isFinite(y) ? y : 0
+    const h = Number.isFinite(height) ? Math.max(0, height) : 0
+    const dy = Math.max(Math.abs(top - DIAL_CENTER_PX), Math.abs(top + h - DIAL_CENTER_PX))
+    if (dy >= radius) return 0
+    return Math.floor(2 * Math.sqrt(radius * radius - dy * dy))
 }
 
 function shouldFallbackToLegacy(error) {
@@ -209,6 +227,38 @@ function isPrePourFlashing(session) {
     if (!session.activeTarget) return false
     const remMs = Number(session.activeTarget.startTimeMs) - Number(session.elapsedMs || 0)
     return remMs > 0 && remMs <= 5000
+}
+
+function prePourCountdownState(session) {
+    const inactive = {
+        active: false,
+        dueNow: false,
+        secondsLeft: 0,
+        fraction: 0,
+        pourNumber: 0,
+        stopWeightG: 0,
+        waterG: 0
+    }
+    if (!session || typeof session !== "object") return inactive
+    if (String(session.stage || "") !== "waiting") return inactive
+    if (!session.activeTarget) return inactive
+    const startMs = Number(session.activeTarget.startTimeMs)
+    const elapsedMs = Number(session.elapsedMs || 0)
+    if (!Number.isFinite(startMs)) return inactive
+    const remMs = startMs - elapsedMs
+    if (remMs > 5000) return inactive
+    const dueNow = remMs <= 0
+    const secondsLeft = dueNow ? 0 : Math.max(1, Math.min(5, Math.ceil(remMs / 1000)))
+    const fraction = dueNow ? 1 : clamp(remMs / 5000, 0, 1)
+    return {
+        active: true,
+        dueNow: dueNow,
+        secondsLeft: secondsLeft,
+        fraction: fraction,
+        pourNumber: Number(session.activeTarget.number) || 2,
+        stopWeightG: Math.round(Number(session.activeTarget.stopWeightG) || 0),
+        waterG: Math.round(Number(session.activeTarget.waterG) || 0)
+    }
 }
 
 function pourApproachState(session) {

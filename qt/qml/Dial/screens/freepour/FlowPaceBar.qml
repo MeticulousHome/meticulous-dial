@@ -39,7 +39,7 @@ Item {
             visible: pace.bar.hasTarget && pace.bar.rangeText.length > 0
             anchors.verticalCenter: parent.verticalCenter
             text: "TARGET " + pace.bar.rangeText
-            color: "#94a3b8"
+            color: Theme.gray7
             font.family: Theme.fontRegular
             font.pixelSize: 18
             font.weight: Font.Medium
@@ -55,7 +55,7 @@ Item {
         height: 16
         radius: 8
         color: "#1e2428"
-        border.color: "#334155"
+        border.color: Theme.pillBorder
         border.width: 1
 
         // Guided target zone band
