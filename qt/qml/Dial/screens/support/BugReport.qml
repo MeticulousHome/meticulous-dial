@@ -385,11 +385,10 @@ Item {
         : reportStatus === "failed" && failure ? "failed"
         : (reportScreen === "reportSetup" || reportScreen === "selectIssueDate" || reportScreen === "yourContactInfo") ? "centered"
         : "explanation"
-    // "Your contact info" sits higher, clear of the display's curve.
-    readonly property real optionsMarginBottom: reportScreen === "yourContactInfo" ? 80 : 50
+    readonly property real optionsMarginBottom: reportScreen === "yourContactInfo" ? 86 : 64
     readonly property bool optionsShown: options.length > 0 && !(layoutKind === "loading" && reportStatus === "submitting")
-    // What the option list leaves above it.
-    readonly property real bodyHeight: optionsShown ? 480 - optionsMarginBottom - options.length * 33 : 480
+    // What the option list leaves above it (with NavTitle clearance at top).
+    readonly property real bodyHeight: optionsShown ? 480 - optionsMarginBottom - options.length * 42 : 480
 
     // .bug-report-eyebrow
     component Eyebrow: CssText {
@@ -411,13 +410,47 @@ Item {
         cssLineHeight: 38
     }
 
-    // Loading: the animation and its caption centered above the option list.
-    Item {
-        visible: report.layoutKind === "loading"
-        width: 420
-        height: report.bodyHeight
-        Column {
-            anchors.centerIn: parent
+    // Full 480x480 circular-safe container (re-centered even inside the +60 px Quick Settings bubble).
+    Rectangle {
+        id: stage
+        x: report.inBubble ? -60 : 0
+        y: 0
+        width: Theme.viewport
+        height: Theme.viewport
+        color: Theme.black
+
+        // Signature NavTitle hairline capsule when opened inside the Quick Settings bubble
+        // (full-screen route already renders NavTitle at y = 60).
+        Rectangle {
+            visible: report.inBubble
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 56
+            width: 240
+            height: 28
+            radius: 14
+            color: "transparent"
+            border.color: Theme.pillBorder
+            border.width: 1
+
+            Text {
+                anchors.centerIn: parent
+                text: "REPORT AN ISSUE"
+                color: Theme.white
+                font.family: Theme.fontMono
+                font.weight: Font.Light
+                font.pixelSize: 16
+                font.letterSpacing: 2.8
+            }
+        }
+
+        // Loading: the animation and its caption centered above the option list.
+        Item {
+            visible: report.layoutKind === "loading"
+            y: 96
+            width: Theme.viewport
+            height: Math.max(180, report.bodyHeight - 96)
+            Column {
+                anchors.centerIn: parent
             spacing: 18
             BugReportAnimation {
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -440,12 +473,13 @@ Item {
         }
     }
 
-    // Failure notice: centered on the panel, the code on its own line to quote back to support.
-    Item {
-        visible: report.layoutKind === "failed"
-        width: 420
-        height: report.bodyHeight
-        Column {
+        // Failure notice: centered on the 480x480 circle, error code highlighted in brandYellow.
+        Item {
+            visible: report.layoutKind === "failed"
+            y: 96
+            width: Theme.viewport
+            height: Math.max(180, report.bodyHeight - 96)
+            Column {
             id: errorBlock
             anchors.centerIn: parent
             width: Math.min(340, Math.max(eyebrowError.implicitWidth, errorMessage.implicitWidth,
@@ -508,14 +542,15 @@ Item {
         }
     }
 
-    // Centered screens: report setup, the date picker, your contact info.
-    Item {
-        visible: report.layoutKind === "centered"
-        width: 420
-        height: report.bodyHeight
-        Column {
-            anchors.centerIn: parent
-            width: 420
+        // Centered screens: report setup, the date picker, your contact info.
+        Item {
+            visible: report.layoutKind === "centered"
+            y: 96
+            width: Theme.viewport
+            height: Math.max(180, report.bodyHeight - 96)
+            Column {
+                anchors.centerIn: parent
+                width: 360
 
             // ---- report setup
             Eyebrow {
@@ -646,66 +681,114 @@ Item {
         }
     }
 
-    // The explanation screens: the message, the QR code, the ticket.
-    Item {
-        visible: report.layoutKind === "explanation"
-        width: 420
-        height: 480
-
-        ExplanationText {
-            visible: report.reportScreen !== "contactUs"
-            x: 20
-            y: 20
-            paragraphs: report.reportScreen === "message" ? [
-                { marginTop: 6, text: "This action will send debug data and provide You with a <b>bug report number</b>." },
-                { marginTop: 6, text: "Click on <b>contact us</b> to display QR coded contact information or <b>report an issue</b> to continue." },
-                { marginTop: 6, text: "We strongly recommend reporting from the mobile app" }
-            ] : report.reportScreen === "submitted" ? [
-                { marginTop: 10, text: "Thanks for Your feedback" },
-                { marginTop: 10, text: "Your report has been generated with ticket number <b>" + (report.ticket === null || report.ticket === undefined ? "" : report.ticket) + "</b>. You can ask for information about it by contacting support." }
-            ] : []
-        }
-
-        // QrGeneratedImage: react-qr-code (256 px, level L) on a white 16 px border, the caption under it.
+        // Explanation screens: centered circular-safe copy (zero bezel clip, zero NavTitle overlap, no "Click").
         Item {
-            visible: report.reportScreen === "contactUs"
-            readonly property real boxWidth: Math.max(288, qrCaption.implicitWidth + 20)
-            x: 20 + (400 - boxWidth) / 2
-            y: 20
-            width: boxWidth
-            height: 288 + 31
-            Rectangle {
-                x: (parent.width - 288) / 2
-                width: 288
-                height: 288
-                color: "white"
-                QrCode {
-                    x: 16
-                    y: 16
-                    width: 256
-                    height: 256
-                    value: report.supportWebsiteUrl
-                    level: "L"
+            visible: report.layoutKind === "explanation"
+            anchors.fill: parent
+
+            Column {
+                visible: report.reportScreen === "message"
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: 112
+                width: 320
+                spacing: 10
+
+                Text {
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: "Send machine logs or scan a QR code to contact support."
+                    color: Theme.cream
+                    font.family: Theme.fontRegular
+                    font.weight: Font.Light
+                    font.pixelSize: 20
+                    lineHeight: 25
+                    lineHeightMode: Text.FixedHeight
+                }
+                Text {
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: "Press Contact us or Report an issue below."
+                    color: Theme.gray7
+                    font.family: Theme.fontRegular
+                    font.pixelSize: 18
+                    lineHeight: 22
+                    lineHeightMode: Text.FixedHeight
                 }
             }
-            CssText {
-                id: qrCaption
-                x: 20
-                y: 293
-                text: "Scan to open Meticulous contact information"
-                color: "white"
-                font.pixelSize: 16
-                cssLineHeight: 26
+
+            Column {
+                visible: report.reportScreen === "submitted"
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: 120
+                width: 320
+                spacing: 12
+
+                Text {
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    text: "Thanks for your feedback"
+                    color: Theme.brandYellow
+                    font.family: Theme.fontRegular
+                    font.pixelSize: 22
+                }
+                Text {
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    textFormat: Text.StyledText
+                    text: "Ticket number <b>" + (report.ticket === null || report.ticket === undefined ? "" : report.ticket) + "</b>. Share this number if you contact support."
+                    color: Theme.cream
+                    font.family: Theme.fontRegular
+                    font.pixelSize: 18
+                    lineHeight: 24
+                    lineHeightMode: Text.FixedHeight
+                }
+            }
+
+            // Contact Us QR centered cleanly under NavTitle
+            Column {
+                visible: report.reportScreen === "contactUs"
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: 104
+                spacing: 10
+
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: 220
+                    height: 220
+                    radius: 8
+                    color: Theme.white
+                    QrCode {
+                        x: 12
+                        y: 12
+                        width: 196
+                        height: 196
+                        value: report.supportWebsiteUrl
+                        level: "L"
+                    }
+                }
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: 300
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: "Scan to contact Meticulous support"
+                    color: Theme.gray7
+                    font.family: Theme.fontRegular
+                    font.pixelSize: 18
+                }
             }
         }
-    }
 
-    BugReportOptions {
-        visible: report.optionsShown
-        options: report.optionsShown ? report.options : []
-        activeIndex: report.activeIndex
-        holdAnimation: report.holdAnimation
-        marginBottom: report.optionsMarginBottom
-        onHoldFinished: report.handleHoldAnimationEnd()
+        BugReportOptions {
+            visible: report.optionsShown
+            options: report.optionsShown ? report.options : []
+            activeIndex: report.activeIndex
+            holdAnimation: report.holdAnimation
+            marginBottom: report.optionsMarginBottom
+            onHoldFinished: report.handleHoldAnimationEnd()
+        }
     }
 }

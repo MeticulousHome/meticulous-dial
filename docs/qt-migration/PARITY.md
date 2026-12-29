@@ -30,7 +30,7 @@ antialiasing differs). On the machine (10.10.0.130, eglfs) see "Performance" at 
 | Idle timer, sleep | useIdleTimer.tsx | Core/Idle.qml | done | |
 | Notifications take the screen | useNotification.ts | main.qml | done | |
 | REST API (espresso-api 0.15) | api/*.ts | Core/Api.qml | done | every call of the package |
-| Circular keyboard | CircleKeyboard/** | components/CircleKeyboard.qml | done | shared by name, Wi-Fi password, report email, unlock, factory reset, country letter |
+| Circular keyboard | CircleKeyboard/** | components/CircleKeyboard.qml | done | shared by name, Wi-Fi password, report email, factory reset, country letter |
 | Tauri: ready / home_ready markers | lib.rs | src/native.cpp | done | /run/meticulous-dial-ready, -home-ready |
 | Tauri: get_os_local_time | local_time.rs | Native.localTime() | done | |
 | Tauri: plugin-log (console → journal) | App.tsx forwardConsole | src/main.cpp message handler | done | syslog priorities |
@@ -71,7 +71,7 @@ antialiasing differs). On the machine (10.10.0.130, eglfs) see "Performance" at 
 | notifications | Notification | screens/notifications/Notification.qml | done | |
 | bug-report, reportContactEmail | BugReport/** | screens/support/ | done | collection, hand-off, submission with BR-01..BR-11 (reportHandoff test passes) |
 | helpUsImprove, shotDataSharingPrompt | ShotDataSharing/** | screens/support/ | done | |
-| unlock, masterCalibrationLock | UnlockScreen | screens/misc/Unlock*.qml | done | |
+| masterCalibrationLock | UnlockScreen | screens/misc/UnlockMasterCalibration.qml | done | |
 | idle | IdleScreen/** | screens/idle/ | done | analog, digital 12/24 h, MetCat, DVD, Barista; dimming (digitalClockTime test passes) |
 | (scale overlay), calibrateScale | Scale/** | screens/scale/ | done | Playwright scale-overlay cases ported but one (needs a live "click to start" mid-press) |
 | snake | Snake | screens/misc/Snake.qml | done | |

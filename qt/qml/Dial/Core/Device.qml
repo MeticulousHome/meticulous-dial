@@ -17,6 +17,7 @@ QtObject {
     readonly property bool infoPending: info === null
     property var osStatus: ({ progress: 0, status: "IDLE", info: "" })
     property bool osStatusError: false
+    property bool _fetchingOSStatus: false
 
     property bool isOnline: false
     property bool _wasConnected: false
@@ -38,10 +39,14 @@ QtObject {
         })
     }
     function refreshOSStatus() {
-        return Api.getOSStatus().then(data => {
+        if (_fetchingOSStatus) return Promise.resolve(osStatus)
+        _fetchingOSStatus = true
+        return Api.getOSStatus({ timeout: 15000, pool: "general" }).then(data => {
+            _fetchingOSStatus = false
             osStatus = data
             osStatusError = false
         }).catch(error => {
+            _fetchingOSStatus = false
             osStatusError = true
             console.error("Failed to fetch OS status:", error && error.message ? error.message : error)
         })

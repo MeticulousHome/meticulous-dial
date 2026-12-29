@@ -88,7 +88,7 @@ Item {
             const key = String(setting.key || "")
             if (key === "save") {
                 const profile = Profiles.applySettingsToProfile(Object.assign({}, Profiles.settingsProfile), Profiles.settingsProfile.settings)
-                Profiles.saveProfile(profile).catch(showSaveRejection)
+                Profiles.saveProfile(profile, { selectOnCreate: Profiles.isCreatingProfile }).catch(showSaveRejection)
                 Nav.setScreen("profileHome")
             } else if (key === "discard") {
                 Nav.setScreen("profileHome")

@@ -1,13 +1,10 @@
-// Factory reset (src/components/Settings/Advanced/FactoryReset.tsx, FactoryReset.css), in the bubble: the
-// warning, then "!! Factory reset !!" and Back (focused first). Factory reset asks for the machine's serial
-// on the circle keyboard (over the whole screen); a matching serial (case and surrounding spaces ignored)
-// wipes the Community uploader's local state (Community.factoryResetLocal, when it exists) and calls
-// GET /machine/factory_reset?confirm=true, showing the loading ring while it runs and after it succeeded.
-// A wrong serial clears the field and says "Serial does not match"; cancelling returns to the warning.
-//
-// The warning is laid out as the browser does it in the 420 px bubble (.settings-explanation: 20 px
-// margins, 20 px / 26 px ABC Diatype; the shape-outside floats only indent and wrap its first lines): the
-// line breaks are the ones the React Dial renders.
+// Factory reset (src/components/Settings/Advanced/FactoryReset.tsx), in the bubble or full-screen:
+// centered circular-safe warning, then "Factory reset" (surgical Red) and "Back" (Legacy yellow, focused first).
+// Factory reset asks for the machine's serial on the circle keyboard (over the whole screen); a matching serial
+// (case and surrounding spaces ignored) wipes the Community uploader's local state (Community.factoryResetLocal,
+// when it exists) and calls GET /machine/factory_reset?confirm=true, showing the loading ring while it runs and
+// after it succeeded. A wrong serial clears the field and says "Serial does not match"; cancelling returns to
+// the warning.
 import QtQuick
 import Dial
 import Dial.Native
@@ -29,8 +26,8 @@ Item {
     readonly property bool loading: resetState === "pending" || resetState === "success" || (serialPromptOpen && Device.infoPending)
 
     readonly property var settings: [
-        { key: "factory_reset", label: "!! Factory reset !!", widthPercentage: 81 },
-        { key: "back3", label: "Back", widthPercentage: 81 }
+        { key: "factory_reset", label: "Factory reset", danger: true, barWidth: 280 },
+        { key: "back3", label: "Back", danger: false, barWidth: 220 }
     ]
     readonly property string dialFocusedLabel: serialPromptOpen || loading ? "" : settings[activeIndex].label
     readonly property string dialProbe_resetState: resetState
@@ -85,56 +82,112 @@ Item {
         LoadingScreen {}
     }
 
-    // ---- the warning and the two entries
-    Item {
-        anchors.fill: parent
+    // ---- Centered circular-safe warning & Legacy #F5C444 / Red focus bars on pure #000000 OLED
+    Rectangle {
         visible: !screen.loading && !screen.serialPromptOpen
+        x: screen.inBubble ? -60 : 0
+        y: 0
+        width: Theme.viewport
+        height: Theme.viewport
+        color: Theme.black
 
-        component Line: Text {
-            x: 20
-            height: 26
-            verticalAlignment: Text.AlignVCenter
-            textFormat: Text.StyledText
-            color: "white"
+        // Signature NavTitle hairline capsule (y = 56)
+        Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 56
+            width: 240
+            height: 28
+            radius: 14
+            color: "transparent"
+            border.color: Theme.pillBorder
+            border.width: 1
+
+            Text {
+                anchors.centerIn: parent
+                text: "FACTORY RESET"
+                color: Theme.white
+                font.family: Theme.fontMono
+                font.weight: Font.Light
+                font.pixelSize: 16
+                font.letterSpacing: 3.0
+            }
+        }
+
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 118
+            width: 280
+            horizontalAlignment: Text.AlignHCenter
+            text: "WARNING"
+            color: Theme.brandYellow
+            font.family: Theme.fontMono
+            font.pixelSize: 19
+            font.letterSpacing: 1.8
+        }
+
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 154
+            width: 340
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+            text: "This operation cannot be undone"
+            color: Theme.cream
             font.family: Theme.fontRegular
+            font.weight: Font.Light
             font.pixelSize: 20
         }
-        Line { x: 68; y: 30; text: "<b><font color='#f5c444'>WARNING</font></b>" }
-        Line { y: 66; text: "<b><font color='#f5c444'>This operation cannot be undone</font></b>" }
-        Line { y: 92; text: "Before continuing make sure to do the" }
-        Line { y: 118; text: "following:" }
-        Line { y: 154; text: "• Back up your profiles" }
-        Line { y: 180; text: "• Back up the machine Logs" }
-        Line { y: 216; text: "If You are experiencing any kind of issue" }
-        Line { y: 242; text: "please reach out to <b>Customer Support</b> first" }
 
-        // .settings-fixed-item-container: at the bottom, 50 px above the edge; items right-aligned, 81 % +
-        // 9 % right padding + 18 px left padding = 396 px, 38 px tall, 5 px apart.
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 190
+            width: 310
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+            text: "Profiles and logs will be permanently removed."
+            color: Theme.gray7
+            font.family: Theme.fontRegular
+            font.pixelSize: 18
+            lineHeight: 23
+            lineHeightMode: Text.FixedHeight
+        }
+
+        // Centered Legacy focus bars strictly inside the 480x480 circular safe chord
         Repeater {
             model: screen.settings.length
             delegate: Rectangle {
                 required property int index
+                readonly property var entry: screen.settings[index]
                 readonly property bool active: index === screen.activeIndex
-                x: 420 - width
-                y: 480 - 50 - 2 * 43 + index * 43
-                width: 420 * screen.settings[index].widthPercentage / 100 + 420 * (90 - screen.settings[index].widthPercentage) / 100 + 18
-                height: 38
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: 274 + index * 52
+                width: entry.barWidth
+                height: 42
                 radius: 4
-                color: active ? Theme.brandYellow : "transparent"
+                color: active ? (entry.danger ? Theme.dataRed : Theme.brandYellow) : "transparent"
+
                 Text {
-                    x: 18
-                    width: 420 * screen.settings[parent.index].widthPercentage / 100
-                    height: parent.height
-                    verticalAlignment: Text.AlignVCenter
-                    clip: true
-                    text: screen.settings[parent.index].label
-                    color: parent.active ? "#0f0f0f" : "#dddddd"
+                    anchors.centerIn: parent
+                    text: parent.entry.label
+                    color: parent.active ? Theme.black : (parent.entry.danger ? "#C95A49" : Theme.gray7)
                     font.family: Theme.fontMono
-                    font.pixelSize: 22
-                    font.letterSpacing: 1.3
+                    font.pixelSize: 20
+                    font.letterSpacing: 2.0
                     font.capitalization: Font.AllUppercase
                 }
             }
+        }
+
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 396
+            width: 240
+            horizontalAlignment: Text.AlignHCenter
+            text: screen.activeIndex === 0 ? "PRESS TO ENTER SERIAL" : "PRESS TO CANCEL"
+            color: Theme.menuGray
+            font.family: Theme.fontMono
+            font.pixelSize: 16
+            font.letterSpacing: 1.4
         }
     }
 

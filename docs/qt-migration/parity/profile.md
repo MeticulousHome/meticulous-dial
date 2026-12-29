@@ -26,7 +26,6 @@ image picker match to a pixel or two.
 | Save (no wait, home), discard, brew without saving (load, start, heating / manual-purge by piston position) | pressDown | PressetSettings.qml | done | see "Differences" for the failing start |
 | Opening the setting screens by key (name, output, *pressure*, *time*, *weight*, *piston_position*, *power*, *flow*, temperature, image) | pressDown | PressetSettings.qml | done | same order of tests (e.g. a "flow_time" key opens time) |
 | Creating a profile (isCreatingProfile hides the title pill) | Router.tsx | components/Router.qml (core) | done | nothing to do in the screen |
-| Limited access | ProfileHomeScreen (new → unlock) | screens/home (home group) | n/a | the editor has no limited-access branch in React |
 | Numerical settings: intervals, units, ranges per type; stops only exactly at max / min; output not rounded | SettingNumerical.tsx | screens/profile/SettingNumerical.qml | done | each step from the stored profile |
 | Gauge: mono 140 px digits padded with 20 % zeros, unit, grey ring + yellow arc (negative values from the end) | Gauge.tsx, gauge.css | screens/profile/Gauge.qml | done | Arc shader; ring centre (240.96, 239.04), r 227.1, 2.9 px, as the rotated SVG circle lands |
 | Name editor | EditNameScreen.tsx | screens/profile/EditNameScreen.qml | done | |

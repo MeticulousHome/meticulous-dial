@@ -21,6 +21,8 @@ import path from "node:path";
 import test from "node:test";
 import {
   DEFAULT_HIGHLIGHT_ID,
+  DIAL_SAFE_RADIUS_NO_RING,
+  DIAL_SAFE_RADIUS_WITH_RING,
   HIGHLIGHT_COLORS,
   MIN_FONT_PX,
   RING_START_ANGLE_DEG,
@@ -33,6 +35,8 @@ import {
   highlightById,
   isPrePourFlashing,
   pourApproachState,
+  prePourCountdownState,
+  safeChordWidth,
   shouldFallbackToLegacy,
   stageHeadline,
   stepDoseG,
@@ -176,6 +180,7 @@ test("all Refined Approach A Pour Over V2 QML files enforce the 18px minimum typ
   assert.equal(MIN_FONT_PX, 18);
   const files = [
     "qt/qml/Dial/screens/freepour/PourOverV2Screen.qml",
+    "qt/qml/Dial/screens/freepour/PourOverGlyph.qml",
     "qt/qml/Dial/screens/freepour/FlowPaceBar.qml",
     "qt/qml/Dial/screens/freepour/SetupMenuOverlay.qml",
     "qt/qml/Dial/components/SyncStatusToast.qml",
@@ -185,6 +190,101 @@ test("all Refined Approach A Pour Over V2 QML files enforce the 18px minimum typ
     for (const match of src.matchAll(/font\.pixelSize\s*:\s*([0-9]+(?:\.[0-9]+)?)/g)) {
       const px = Number(match[1]);
       assert.ok(px >= MIN_FONT_PX, `${rel} contains font.pixelSize: ${px} (< ${MIN_FONT_PX}px floor)`);
+    }
+  }
+
+  // Unambiguous full-cup yield copy + light-roast honey-gold coffee glyph (never purple)
+  const screenSrc = fs.readFileSync(
+    path.resolve(process.cwd(), "qt/qml/Dial/screens/freepour/PourOverV2Screen.qml"),
+    "utf8",
+  );
+  assert.ok(screenSrc.includes("PLACE FULL CUP FOR YIELD"), "paused prompt must clarify placing full cup for yield");
+  assert.ok(!screenSrc.includes("LEAVE SERVER FOR YIELD"), "ambiguous 'LEAVE SERVER FOR YIELD' copy must stay removed");
+  assert.ok(screenSrc.includes("prepDetectedBrewerLabel"), "screen must surface detected brewer feedback defensively");
+
+  const glyphSrc = fs.readFileSync(
+    path.resolve(process.cwd(), "qt/qml/Dial/screens/freepour/PourOverGlyph.qml"),
+    "utf8",
+  );
+  assert.ok(glyphSrc.includes("#D8A148"), "glyph must render light-roast honey-gold coffee");
+  assert.ok(!/a78bfa|8b5cf6|c084fc/i.test(glyphSrc), "glyph must never use purple accents");
+});
+
+test("480x480 circular safe-chord math and 5-second countdown takeover stay inside the round bezel", () => {
+  // Exact chord checks inside PourOverRing (r=198) and bare round bezel (r=216)
+  assert.equal(DIAL_SAFE_RADIUS_WITH_RING, 198);
+  assert.equal(DIAL_SAFE_RADIUS_NO_RING, 216);
+  assert.equal(safeChordWidth(220, 40, true), 393); // near vertical center
+  assert.equal(safeChordWidth(66, 24, true), 188); // top eyebrow inside ring (previously 320px clipped!)
+  assert.equal(safeChordWidth(48, 26, false), 197); // history title without ring (previously 480px clipped!)
+  assert.equal(safeChordWidth(10, 20, true), 0); // outside ring completely
+
+  // 5-second countdown takeover triggers at <=5s, counts 5..1 with draining arc, then flips to dueNow POUR
+  const early = prePourCountdownState({
+    stage: "waiting",
+    elapsedMs: 38000,
+    activeTarget: { number: 2, startTimeMs: 45000, stopWeightG: 150, waterG: 100 },
+  });
+  assert.equal(early.active, false);
+
+  const at4s = prePourCountdownState({
+    stage: "waiting",
+    elapsedMs: 41200,
+    activeTarget: { number: 2, startTimeMs: 45000, stopWeightG: 150, waterG: 100 },
+  });
+  assert.equal(at4s.active, true);
+  assert.equal(at4s.dueNow, false);
+  assert.equal(at4s.secondsLeft, 4);
+  assert.equal(at4s.pourNumber, 2);
+  assert.equal(at4s.stopWeightG, 150);
+  assert.equal(at4s.waterG, 100);
+  assert.ok(Math.abs(at4s.fraction - 3800 / 5000) < 1e-6);
+
+  const due = prePourCountdownState({
+    stage: "waiting",
+    elapsedMs: 45200,
+    activeTarget: { number: 2, startTimeMs: 45000, stopWeightG: 150, waterG: 100 },
+  });
+  assert.equal(due.active, true);
+  assert.equal(due.dueNow, true);
+  assert.equal(due.secondsLeft, 0);
+  assert.equal(due.fraction, 1);
+
+  // Guard against un-constrained wide top titles sneaking back onto PourOverV2Screen or FreePourHistoryScreen
+  const v2Src = fs.readFileSync(
+    path.resolve(process.cwd(), "qt/qml/Dial/screens/freepour/PourOverV2Screen.qml"),
+    "utf8",
+  );
+  assert.ok(v2Src.includes("Geo.safeChordWidth("), "PourOverV2Screen must bind text widths to circular safeChordWidth");
+  assert.ok(v2Src.includes("countdownTakeover"), "PourOverV2Screen must include the full-center 5s countdown view");
+  assert.ok(v2Src.includes("resultToChartDelayMs: 10000"), "PourOverV2Screen must hold Brew Complete summary for 10s before switching to chart");
+  assert.ok(!/width:\s*458/.test(v2Src), "pulse halo must stay inside the 222px ring, never 458px against the bezel");
+
+  const histSrc = fs.readFileSync(
+    path.resolve(process.cwd(), "qt/qml/Dial/screens/freepour/FreePourHistoryScreen.qml"),
+    "utf8",
+  );
+  assert.ok(histSrc.includes("Geo.safeChordWidth("), "FreePourHistoryScreen must constrain titles to the circular safe chord");
+  assert.ok(histSrc.includes("elide: Text.ElideRight"), "FreePourHistoryScreen must elide long profile names cleanly");
+  assert.ok(histSrc.includes("beverageG") && histSrc.includes("BEVERAGE"), "FreePourHistoryScreen must display Beverage Yield alongside Water Poured");
+
+  // Automated numeric bounding-box audit: any literal centered `y: N` + `width: W` block inside
+  // PourOverV2Screen (with ring) must fit inside the circular safe chord at that y.
+  const blockRe = /\{\s*[^}]*anchors\.horizontalCenter:\s*parent\.horizontalCenter[\s\S]*?\}/g;
+  for (const match of v2Src.matchAll(blockRe)) {
+    const block = match[0];
+    const yMatch = block.match(/\by:\s*([0-9]+)\b/);
+    const wMatch = block.match(/\bwidth:\s*([0-9]+)\b/);
+    const hMatch = block.match(/\bheight:\s*([0-9]+)\b/);
+    if (yMatch && wMatch) {
+      const y = Number(yMatch[1]);
+      const w = Number(wMatch[1]);
+      const h = hMatch ? Number(hMatch[1]) : 24;
+      const maxW = safeChordWidth(y, h, true);
+      assert.ok(
+        w <= maxW,
+        `PourOverV2Screen block at y=${y}, h=${h} has literal width=${w} exceeding circular safeChordWidth=${maxW}`,
+      );
     }
   }
 });

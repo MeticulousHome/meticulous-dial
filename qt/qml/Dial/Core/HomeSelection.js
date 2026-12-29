@@ -68,6 +68,100 @@ function createDialProfileHover(option, profiles, pourOverProfileCount, type) {
     return id ? { id: id, from: "dial", type: type } : null
 }
 
+const MANUAL_MODE_PROFILE_ID = "4d616e75-616c-4d6f-8465-000000000001"
+
+// Resolves a pending espresso profile selection once its id appears in `profiles`.
+// While waiting, currentState stays untouched so the home carousel does not flash to a
+// stale espresso card before a newly created or synced profile arrives from refetch().
+//   currentState: { homeMode, localProfileIndex, localHoverState, selectedPourOverProfileId }
+//   pendingTarget: { id, hover } | null  (hover: "focus" | "scroll" | "keep")
+function resolvePendingProfileSelection(profiles, currentState, pendingTarget) {
+    const state = {
+        homeMode: currentState && currentState.homeMode ? currentState.homeMode : "espresso",
+        localProfileIndex: currentState && typeof currentState.localProfileIndex === "number" ? currentState.localProfileIndex : 0,
+        localHoverState: !!(currentState && currentState.localHoverState),
+        selectedPourOverProfileId: currentState && currentState.selectedPourOverProfileId ? currentState.selectedPourOverProfileId : null
+    }
+    if (!pendingTarget || !pendingTarget.id) {
+        return Object.assign({ matched: false, pendingTarget: null }, state)
+    }
+    const list = Array.isArray(profiles) ? profiles : []
+    const targetId = String(pendingTarget.id)
+    const hover = pendingTarget.hover || "keep"
+    const profileIndex = list.findIndex(profile => profile && profile.id === targetId)
+    if (profileIndex === -1) {
+        return Object.assign({ matched: false, pendingTarget: { id: targetId, hover: hover } }, state)
+    }
+    let nextHover = state.localHoverState
+    if (hover === "focus") nextHover = true
+    else if (hover === "scroll") nextHover = false
+    return {
+        matched: true,
+        pendingTarget: null,
+        homeMode: "espresso",
+        localProfileIndex: profileIndex,
+        localHoverState: nextHover,
+        selectedPourOverProfileId: null
+    }
+}
+
+// Applies an incoming backend/app `profileHover` ({ id, type: "focus" | "scroll" }).
+// A hidden profile (such as `MANUAL_MODE_PROFILE_ID` on a fresh machine or after a manual shot)
+// never enters `profiles`, so the home keeps its current card, switches to espresso mode (which
+// displays Free Pour when `profiles` is empty via `getActiveHomeOption`), applies `localHoverState`
+// right away, and leaves no dangling pending target. For a regular espresso id not yet in `profiles`,
+// defer switching away from `"new"` so a newly created profile does not flash a stale card, while
+// on any other mode apply `homeMode` and `localHoverState` immediately and remember `pendingTarget`
+// so `localProfileIndex` updates once `refetch()` delivers it.
+function resolveProfileHover(profiles, pourOverProfiles, currentState, event, hiddenProfileId) {
+    const state = {
+        homeMode: currentState && currentState.homeMode ? currentState.homeMode : "espresso",
+        localProfileIndex: currentState && typeof currentState.localProfileIndex === "number" ? currentState.localProfileIndex : 0,
+        localHoverState: !!(currentState && currentState.localHoverState),
+        selectedPourOverProfileId: currentState && currentState.selectedPourOverProfileId ? currentState.selectedPourOverProfileId : null
+    }
+    const profileId = event && event.id ? String(event.id) : ""
+    const isFocus = !!(event && event.type === "focus")
+    const poList = Array.isArray(pourOverProfiles) ? pourOverProfiles : []
+    if (profileId && poList.some(profile => profile && profile.id === profileId)) {
+        return {
+            matched: true,
+            pendingTarget: null,
+            homeMode: "pour_over_profile",
+            localProfileIndex: state.localProfileIndex,
+            localHoverState: false,
+            selectedPourOverProfileId: profileId
+        }
+    }
+    const manualId = hiddenProfileId || MANUAL_MODE_PROFILE_ID
+    if (!profileId || profileId === manualId) {
+        return {
+            matched: false,
+            pendingTarget: null,
+            homeMode: "espresso",
+            localProfileIndex: state.localProfileIndex,
+            localHoverState: isFocus,
+            selectedPourOverProfileId: null
+        }
+    }
+    const resolved = resolvePendingProfileSelection(
+        profiles,
+        state,
+        { id: profileId, hover: isFocus ? "focus" : "scroll" }
+    )
+    if (resolved.matched || state.homeMode === "new") {
+        return resolved
+    }
+    return {
+        matched: false,
+        pendingTarget: resolved.pendingTarget,
+        homeMode: "espresso",
+        localProfileIndex: state.localProfileIndex,
+        localHoverState: isFocus,
+        selectedPourOverProfileId: null
+    }
+}
+
 // Split a multi-word title into two balanced lines with similar character counts so
 // wrapped titles avoid single-word widows and keep a narrower top line inside the round bezel.
 function balanceTitleTwoLines(text, maxLineChars) {

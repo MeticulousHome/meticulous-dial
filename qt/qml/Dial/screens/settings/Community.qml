@@ -224,27 +224,51 @@ Item {
     }
 
     // Cover the full 480x480 circular display even when mounted inside Bubble's
-    // 420 px panel (offset +60 px), so the QR code and text stay dead-center at
-    // (240, 240) with no background screen peeking in on the left.
+    // 420 px panel (offset +60 px), on true #000000 OLED black with standard NavTitle
+    // clearance so nothing ever collides with the top capsule or round bezel.
     Rectangle {
         id: backdrop
         x: screen.inBubble ? -60 : 0
         y: 0
         width: Theme.viewport
         height: Theme.viewport
-        color: Theme.bubble
+        color: Theme.black
+
+        // Signature NavTitle hairline capsule when opened inside the Quick Settings bubble
+        // (full-screen route already renders NavTitle at y = 60).
+        Rectangle {
+            visible: screen.inBubble
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 56
+            width: 240
+            height: 28
+            radius: 14
+            color: "transparent"
+            border.color: Theme.pillBorder
+            border.width: 1
+
+            Text {
+                anchors.centerIn: parent
+                text: "COMMUNITY"
+                color: Theme.white
+                font.family: Theme.fontMono
+                font.weight: Font.Light
+                font.pixelSize: 16
+                font.letterSpacing: 3.0
+            }
+        }
 
         Item {
             id: box
             anchors.horizontalCenter: parent.horizontalCenter
-            y: screen.connecting ? 36 : 48
+            y: 96
             width: 340
-            height: parent.height - y * 2
+            height: parent.height - 136
 
             Column {
                 id: column
                 width: box.width
-                y: (box.height - height) / 2
+                anchors.verticalCenter: parent.verticalCenter
                 spacing: screen.connecting ? 10 : 12
 
                 Column {
@@ -257,86 +281,84 @@ Item {
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.WordWrap
                         text: screen.title
-                        color: "#e7e7e7"
+                        color: Theme.cream
                         font.family: Theme.fontRegular
-                        font.pixelSize: screen.connecting ? 22 : 24
+                        font.weight: Font.Light
+                        font.pixelSize: screen.connecting ? 20 : 22
                     }
                     Text {
-                        visible: text.length > 0
+                        visible: text.length > 0 && !screen.connecting
                         anchors.horizontalCenter: parent.horizontalCenter
-                        width: screen.connecting ? 310 : Math.min(parent.width, 320)
+                        width: Math.min(parent.width, 310)
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.WordWrap
                         text: screen.copy
-                        color: Qt.rgba(231 / 255, 231 / 255, 231 / 255, 0.7)
+                        color: Theme.gray7
                         font.family: Theme.fontRegular
-                        font.pixelSize: 15
-                        lineHeight: 19
+                        font.pixelSize: 18
+                        lineHeight: 22
                         lineHeightMode: Text.FixedHeight
                     }
                 }
 
-                // Centered 200 px QR code inside a 228 x 228 white card (14 px quiet zone on all sides).
-                // Corners stay well inside the 480 px round display (r ≈ 165 px vs R = 240 px).
+                // Centered 184 px QR code inside a 208 x 208 white card (12 px quiet zone).
                 Rectangle {
                     id: qrCard
                     visible: screen.showQr
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: 228
-                    height: 228
-                    radius: 10
-                    color: "white"
+                    width: 208
+                    height: 208
+                    radius: 8
+                    color: Theme.white
                     QrCode {
-                        x: 14
-                        y: 14
-                        width: 200
-                        height: 200
+                        x: 12
+                        y: 12
+                        width: 184
+                        height: 184
                         value: screen.pairingUrl
                         level: "L"
                     }
                 }
-                // .community-qr-placeholder (compact so expired/error copy stays well inside the circle)
+                // Compact QR placeholder while preparing code
                 Rectangle {
                     visible: screen.connecting && !screen.showQr
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: 180
-                    height: 180
-                    radius: 10
+                    width: 164
+                    height: 164
+                    radius: 8
                     color: "transparent"
                     border.width: 1
-                    border.color: Qt.rgba(231 / 255, 231 / 255, 231 / 255, 0x55 / 255)
+                    border.color: Theme.pillBorder
                     Text {
-                        x: 18
-                        y: 18
-                        width: parent.width - 36
-                        height: parent.height - 36
+                        x: 14
+                        y: 14
+                        width: parent.width - 28
+                        height: parent.height - 28
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                         wrapMode: Text.WordWrap
                         text: screen.placeholderText
-                        color: Qt.rgba(231 / 255, 231 / 255, 231 / 255, 0xa6 / 255)
+                        color: Theme.gray7
                         font.family: Theme.fontRegular
-                        font.pixelSize: 15
-                        lineHeight: 18.75
+                        font.pixelSize: 18
+                        lineHeight: 22
                         lineHeightMode: Text.FixedHeight
                     }
                 }
                 Text {
                     visible: screen.connecting
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: Math.min(parent.width, 320)
+                    width: 300
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
-                    text: screen.connectHint
-                    color: Qt.rgba(231 / 255, 231 / 255, 231 / 255, 0.7)
-                    font.family: Theme.fontRegular
-                    font.pixelSize: 15
-                    lineHeight: 19
-                    lineHeightMode: Text.FixedHeight
+                    text: screen.pairingUrl ? screen.connectHint : "PROFILES · SHOTS · LIVE"
+                    color: Theme.gray7
+                    font.family: Theme.fontMono
+                    font.pixelSize: 16
+                    font.letterSpacing: 1.2
                 }
 
-                // .community-status-grid: 300 px, columns "1fr auto" (the values start where the widest one
-                // fits at the right), 8 px between rows, 16 px between the columns, left-aligned.
+                // Status key/value grid when connected
                 Item {
                     id: grid
                     visible: screen.mode === "overview" && screen.connected
@@ -347,30 +369,30 @@ Item {
                     readonly property real valueX: 300 - Math.max(statusValue.implicitWidth, lastValue.implicitWidth,
                                                                   pendingValue.implicitWidth, retryValue.implicitWidth)
                     component GridLabel: Text {
-                        color: Qt.rgba(231 / 255, 231 / 255, 231 / 255, 0x99 / 255)
+                        color: Theme.gray7
                         font.family: Theme.fontRegular
-                        font.pixelSize: 15
+                        font.pixelSize: 18
                     }
                     component GridValue: Text {
                         x: grid.valueX
-                        color: "#e7e7e7"
-                        font.family: Theme.fontRegular
-                        font.pixelSize: 15
+                        color: Theme.cream
+                        font.family: Theme.fontMono
+                        font.pixelSize: 18
                     }
                     GridLabel { y: 0; text: "Status" }
-                    GridValue { id: statusValue; y: 0; text: screen.status && screen.status.paused ? "Upload paused" : "Connected" }
+                    GridValue { id: statusValue; y: 0; text: screen.status && screen.status.paused ? "Paused" : "Connected" }
                     GridLabel { y: grid.rowHeight + 8; text: "Last upload" }
                     GridValue { id: lastValue; y: grid.rowHeight + 8; text: screen.formatTimestamp(screen.status ? screen.status.lastSuccessAt : null) }
                     GridLabel { y: 2 * (grid.rowHeight + 8); text: "Pending" }
                     GridValue { id: pendingValue; y: 2 * (grid.rowHeight + 8); text: screen.status ? String(screen.status.pendingCount) : "" }
-                    GridLabel { y: 3 * (grid.rowHeight + 8); text: "Retry state" }
+                    GridLabel { y: 3 * (grid.rowHeight + 8); text: "Retry" }
                     GridValue { id: retryValue; y: 3 * (grid.rowHeight + 8); text: screen.readableError(screen.status ? screen.status.lastError : null) }
                 }
 
-                // .community-actions: pills, 8 px apart, centred.
+                // Signature Legacy #F5C444 yellow focus bars (4 px radius, ALL CAPS Mono)
                 Row {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    spacing: 8
+                    spacing: 10
                     Repeater {
                         model: screen.shownActions.length
                         delegate: Rectangle {
@@ -378,45 +400,39 @@ Item {
                             readonly property bool active: screen.mode === "connected-success" || index === screen.activeAction
                             readonly property string label: screen.busy && active && screen.mode === "overview"
                                                             ? "Working..." : screen.shownActions[index]
-                            width: Math.max(96, pillText.implicitWidth) + 24 + 2
-                            height: pillText.implicitHeight + 12 + 2
-                            radius: height / 2
-                            color: active ? "#e7e7e7" : "transparent"
-                            border.width: 1
-                            border.color: active ? "#e7e7e7" : Qt.rgba(231 / 255, 231 / 255, 231 / 255, 0x55 / 255)
+                            width: Math.max(screen.shownActions.length === 1 ? 200 : 108, pillText.implicitWidth + 28)
+                            height: 38
+                            radius: 4
+                            color: active ? Theme.brandYellow : "transparent"
                             Text {
                                 id: pillText
-                                x: 13
-                                y: 7
-                                width: parent.width - 26
-                                horizontalAlignment: Text.AlignHCenter
+                                anchors.centerIn: parent
                                 text: parent.label
-                                color: parent.active ? "#171717" : Qt.rgba(231 / 255, 231 / 255, 231 / 255, 0xa6 / 255)
-                                font.family: Theme.fontRegular
-                                font.pixelSize: 15
+                                color: parent.active ? Theme.black : Theme.gray7
+                                font.family: Theme.fontMono
+                                font.pixelSize: 18
+                                font.letterSpacing: 1.6
+                                font.capitalization: Font.AllUppercase
                             }
                         }
                     }
                 }
 
-                // .community-error: 14 px margins above and below (the default <p> margins).
                 Item {
                     visible: screen.errorText.length > 0
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: errorLabel.width
-                    height: errorLabel.height + 28
+                    height: errorLabel.height + 12
                     Text {
                         id: errorLabel
-                        y: 14
-                        width: Math.min(implicitWidth, 260)
+                        y: 6
+                        width: Math.min(implicitWidth, 280)
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.WordWrap
                         text: screen.errorText
-                        color: "#ff7b70"
+                        color: Theme.dataRed
                         font.family: Theme.fontRegular
-                        font.pixelSize: 14
-                        lineHeight: 17.5
-                        lineHeightMode: Text.FixedHeight
+                        font.pixelSize: 16
                     }
                 }
             }

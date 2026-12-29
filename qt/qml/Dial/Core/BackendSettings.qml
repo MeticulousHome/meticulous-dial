@@ -26,7 +26,7 @@ QtObject {
     function refetch() {
         if (fetching) return Promise.resolve(data)
         fetching = true
-        return Api.getSettings().then(value => {
+        return Api.getSettings("", { timeout: 15000, pool: "general" }).then(value => {
             fetching = false
             if (value && value.error) throw new Error(value.error)
             if (value && typeof value === "object" && JSON.stringify(value) !== JSON.stringify(data)) data = value
@@ -60,8 +60,4 @@ QtObject {
     function value(key, fallback) {
         return data && data[key] !== undefined ? data[key] : fallback
     }
-
-    // isLimitedAccess (espresso-api): the "factory" update channel puts the machine in limited access.
-    readonly property string limitedAccessChannel: "factory"
-    readonly property bool limitedAccess: !!(data && data.update_channel === limitedAccessChannel)
 }

@@ -265,7 +265,7 @@ Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 34
             text: "BREW SETUP"
-            color: "#94a3b8"
+            color: Theme.gray7
             font.family: Theme.fontRegular
             font.pixelSize: 20
             font.weight: Font.DemiBold
@@ -286,11 +286,12 @@ Rectangle {
                     required property var modelData
                     readonly property bool selected: index === overlay.menuIndex
                     readonly property bool isHighlightRow: modelData.key === "highlight"
-                    width: 326
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: Math.min(326, Geo.safeChordWidth(72 + index * 54, 48, false))
                     height: 48
                     radius: 13
-                    color: rowCard.selected ? overlay.activeHighlight.tint : "#15191d"
-                    border.color: rowCard.selected ? overlay.activeHighlight.color : "#283038"
+                    color: rowCard.selected ? overlay.activeHighlight.tint : Theme.gray1
+                    border.color: rowCard.selected ? overlay.activeHighlight.color : Theme.gray3
                     border.width: rowCard.selected ? 2 : 1
 
                     Text {
@@ -298,7 +299,7 @@ Rectangle {
                         anchors.leftMargin: 14
                         anchors.verticalCenter: parent.verticalCenter
                         text: rowCard.modelData.label
-                        color: rowCard.selected ? "#ffffff" : "#cbd5e1"
+                        color: rowCard.selected ? Theme.white : Theme.gray9
                         font.family: Theme.fontRegular
                         font.pixelSize: 18
                         font.weight: Font.DemiBold
@@ -327,7 +328,7 @@ Rectangle {
                             horizontalAlignment: Text.AlignRight
                             elide: Text.ElideRight
                             text: overlay.subtitleFor(rowCard.modelData.key)
-                            color: rowCard.selected ? overlay.activeHighlight.color : "#94a3b8"
+                            color: rowCard.selected ? overlay.activeHighlight.color : Theme.gray7
                             font.family: Theme.fontMono
                             font.pixelSize: 18
                         }
@@ -359,7 +360,7 @@ Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 66
             text: "HIGHLIGHT COLOR"
-            color: "#94a3b8"
+            color: Theme.gray7
             font.family: Theme.fontRegular
             font.pixelSize: 20
             font.weight: Font.DemiBold
@@ -428,7 +429,7 @@ Rectangle {
             }
             Text {
                 text: "·"
-                color: "#64748b"
+                color: Theme.gray5
                 font.family: Theme.fontMono
                 font.pixelSize: 20
             }
@@ -461,12 +462,15 @@ Rectangle {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 54
+            width: Geo.safeChordWidth(y, 24, false)
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
             text: overlay.editingKey === "brewer" ? "SELECT BREWER"
                 : overlay.editingKey === "weigh_brewer_base" ? "WEIGH BREWER · 1/2"
                 : overlay.editingKey === "weigh_brewer_dry" ? "WEIGH BREWER · 2/2"
                 : overlay.editingKey === "server" ? "SELECT SERVER"
                 : "WATER TEMPERATURE"
-            color: "#94a3b8"
+            color: Theme.gray7
             font.family: Theme.fontRegular
             font.pixelSize: 20
             font.weight: Font.DemiBold
@@ -477,7 +481,7 @@ Rectangle {
             visible: overlay.editingKey === "weigh_brewer_base" || overlay.editingKey === "weigh_brewer_dry"
             anchors.horizontalCenter: parent.horizontalCenter
             y: 94
-            width: 360
+            width: Geo.safeChordWidth(y, 24, false)
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
             text: overlay.editingKey === "weigh_brewer_base"
@@ -493,7 +497,7 @@ Rectangle {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             y: (overlay.editingKey === "weigh_brewer_base" || overlay.editingKey === "weigh_brewer_dry") ? 140 : 158
-            width: 380
+            width: Geo.safeChordWidth(y, 76, false)
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
             text: {
@@ -560,7 +564,7 @@ Rectangle {
             color: {
                 if (overlay.editingKey === "weigh_brewer_dry") {
                     const delta = Math.max(0, overlay.currentScaleWeightG - overlay.weighBaseG)
-                    return delta >= 10 ? overlay.activeHighlight.color : "#243038"
+                    return delta >= 10 ? overlay.activeHighlight.color : Theme.gray2
                 }
                 return overlay.activeHighlight.color
             }
@@ -577,7 +581,7 @@ Rectangle {
                 color: {
                     if (overlay.editingKey === "weigh_brewer_dry") {
                         const delta = Math.max(0, overlay.currentScaleWeightG - overlay.weighBaseG)
-                        return delta >= 10 ? overlay.activeHighlight.onColor : "#cbd5e1"
+                        return delta >= 10 ? overlay.activeHighlight.onColor : Theme.gray9
                     }
                     return overlay.activeHighlight.onColor
                 }
@@ -606,7 +610,7 @@ Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 366
             text: "TARE BUTTON · RE-WEIGH"
-            color: "#94a3b8"
+            color: Theme.gray7
             font.family: Theme.fontRegular
             font.pixelSize: 18
             font.weight: Font.Medium

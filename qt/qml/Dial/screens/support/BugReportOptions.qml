@@ -17,9 +17,10 @@ Item {
     property real marginBottom: 50
     signal holdFinished()
 
-    readonly property real boxWidth: 420
-    readonly property real itemHeight: 30
-    readonly property real step: 33
+    // Centered circular-safe options bar (replaces clipped right-aligned bubble list).
+    readonly property real boxWidth: 480
+    readonly property real itemHeight: 36
+    readonly property real step: 42
     readonly property string dialFocusedLabel: options.length && options[activeIndex] ? options[activeIndex].label : ""
 
     width: boxWidth
@@ -54,13 +55,14 @@ Item {
             readonly property var option: list.options[index] || ({})
             readonly property bool active: index === list.activeIndex
             readonly property bool holdingThis: active && list.holding
-            readonly property real usable: (option.useableWidthPercentage || 90) / 100
-            readonly property real contentWidth: list.boxWidth * usable
-            readonly property color textColor: !active ? "#dddddd"
-                                               : holdingThis ? Qt.tint("#0f0f0f", Qt.rgba(1, 1, 1, list.holdProgress)) : "#0f0f0f"
-            width: contentWidth + 14 + list.boxWidth * (0.9 - usable)
+            readonly property real rowY: list.y + index * list.step
+            readonly property real dy: Math.max(Math.abs(rowY - 240), Math.abs(rowY + list.itemHeight - 240))
+            readonly property real maxSafeW: dy >= 216 ? 180 : Math.floor(2 * Math.sqrt(216 * 216 - dy * dy))
+            readonly property color textColor: !active ? Theme.gray7
+                                               : holdingThis ? Qt.tint(Theme.black, Qt.rgba(1, 1, 1, list.holdProgress)) : Theme.black
+            width: Math.min(280, maxSafeW)
             height: list.itemHeight
-            x: list.boxWidth - width
+            anchors.horizontalCenter: parent.horizontalCenter
             y: index * list.step
             clip: true
 
@@ -74,40 +76,42 @@ Item {
             }
             CssText {
                 id: label
-                x: 14
-                y: 6
-                width: row.contentWidth - (badge.visible ? badge.width + 10 : 0)
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: parent.left
+                anchors.leftMargin: 12
+                anchors.right: badge.visible ? badge.left : parent.right
+                anchors.rightMargin: badge.visible ? 8 : 12
+                horizontalAlignment: badge.visible ? Text.AlignLeft : Text.AlignHCenter
                 text: row.option.label || ""
-                elide: row.option.key === "editContactEmail" ? Text.ElideRight : Text.ElideNone
-                clip: row.option.key !== "editContactEmail"
+                elide: Text.ElideRight
+                clip: true
                 color: row.textColor
                 font.family: Theme.fontMono
                 font.pixelSize: 18
-                font.letterSpacing: 1
+                font.letterSpacing: 1.6
                 font.capitalization: row.option.key === "editContactEmail" ? Font.MixedCase : Font.AllUppercase
             }
-            // .bug-report-option-badge: 11 px mono, 1 px currentColor border, 4 px radius, padding 3 4 2.
             Rectangle {
                 id: badge
                 visible: !!row.option.hold
-                x: 14 + row.contentWidth - width
-                y: 6
+                anchors.right: parent.right
+                anchors.rightMargin: 10
+                anchors.verticalCenter: parent.verticalCenter
                 width: badgeText.implicitWidth + 10
-                height: 18
+                height: 20
                 radius: 4
                 color: "transparent"
                 border.width: 1
                 border.color: row.textColor
                 CssText {
                     id: badgeText
-                    x: 5
-                    y: 4
+                    anchors.centerIn: parent
                     text: "HOLD"
                     color: row.textColor
                     font.family: Theme.fontMono
-                    font.pixelSize: 11
-                    font.letterSpacing: 0.5
-                    cssLineHeight: 11
+                    font.pixelSize: 12
+                    font.letterSpacing: 0.6
+                    cssLineHeight: 12
                 }
             }
         }
