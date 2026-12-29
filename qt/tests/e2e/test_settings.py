@@ -652,7 +652,7 @@ def test_factory_reset_asks_for_the_serial(screen, backend):
     wait_for_focused(screen, "Back")
     assert screen.has_text("WARNING") and screen.has_text("This operation cannot be undone")
     screen.controls.left()
-    wait_for_focused(screen, "!! Factory reset !!")
+    wait_for_focused(screen, "Factory reset")
     screen.controls.push()
     screen.wait_for_text("Enter Serial Number", timeout_s=5)
 
@@ -667,7 +667,7 @@ def test_factory_reset_asks_for_the_serial(screen, backend):
 
     screen.focus("cancel", max_steps=50)
     screen.controls.push()
-    wait_for_focused(screen, "!! Factory reset !!")
+    wait_for_focused(screen, "Factory reset")
     screen.controls.right()
     screen.select("Back")
     screen.wait_for_bubble("advancedSettings")
