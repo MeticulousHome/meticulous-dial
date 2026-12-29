@@ -324,9 +324,12 @@ def test_the_barometer_goes_home_when_the_machine_is_idle(screen, machine):
 
 def manual_brew(screen, machine, control, target, **extra):
     """A manual brew: the loaded profile carries manual: true (set once the status change refetched it)."""
-    status = dict(name=f"Manual {control}", extracting=True, profile="Manual mode",
-                  sensors={"p": 6.1, "f": 1.9, "w": 10.2, "g": 1.2, "t": 90},
-                  setpoints={"active": control, control: target}, **extra)
+    status = {
+        "name": f"Manual {control}", "extracting": True, "profile": "Manual mode",
+        "sensors": {"p": 6.1, "f": 1.9, "w": 10.2, "g": 1.2, "t": 90},
+        "setpoints": {"active": control, control: target},
+        **extra,
+    }
     machine.status(**status)
     time.sleep(1.0)
     js(screen, "Profiles.lastProfile = { load_time: 0, profile: { id: 'manual', name: 'Manual mode', manual: true } }")
@@ -497,6 +500,49 @@ def test_brew_complete_goes_home_at_idle_unless_the_knob_turned(screen, machine)
     machine.idle()
     time.sleep(1.5)
     assert screen.route() == "brewComplete"
+    screen.controls.push()
+    screen.wait_for_route("profileHome")
+
+
+def test_manual_brew_complete_freezes_final_weight_and_toggles_save_prompt(screen, machine):
+    """1. Regression prevented: after a manual brew, removing the cup or purging into the drip tray
+       overwrites the final shot weight with live 0.0 g scale readings, or a post-manual push fails to
+       offer SAVE AS PROFILE / DO NOT SAVE before returning home.
+    2. Expected value source: Stats.lastExtractedWeight latched during extraction (36.4 g at 34.0 s ->
+       "36.4g" and "0:34") and BrewCompleteScreen.manualActionIndex (0 = SAVE AS PROFILE, 1 = DO NOT SAVE).
+    3. Bug caught: reading live Stats.sensors.w during purge, auto-exiting a manual brew at idle, or
+       pushing without selecting DO NOT SAVE failing to dismiss when manualActionIndex == 1."""
+    manual_brew(screen, machine, "pressure", 6.0, profile_time=34000,
+                sensors={"p": 6.1, "f": 1.9, "w": 36.4, "g": 1.2, "t": 90})
+    screen.wait_for_route("barometer")
+    machine.status(name="remove cup", extracting=True, profile="Manual mode", profile_time=34000,
+                   sensors={"w": 36.4, "t": 90})
+    screen.wait_for_route("brewComplete")
+    # Cup removed during purge (live scale reads 0.0 g): header keeps latched 36.4g · 0:34.
+    machine.status(name="purge", extracting=False, profile="Manual mode", profile_time=34000,
+                   sensors={"w": 0.0, "t": 90})
+    time.sleep(1.0)
+    js(screen, "Profiles.lastProfile = { load_time: 0, profile: { id: 'manual', name: 'Manual mode', manual: true } }")
+    wait_for(lambda: screen.probe("showPlot"), 5, "the manual shot plot")
+    screen.wait_for_text("MANUAL MODE")
+    screen.wait_for_text("36.4g")
+    screen.wait_for_text("0:34")
+    screen.wait_for_text("PURGING…")
+
+    machine.idle()
+    time.sleep(1.0)
+    js(screen, "Profiles.lastProfile = { load_time: 0, profile: { id: 'manual', name: 'Manual mode', manual: true } }")
+    screen.wait_for_text("SAVE AS PROFILE")
+    screen.wait_for_text("DO NOT SAVE")
+    assert screen.route() == "brewComplete"
+    assert screen.probe("manualActionIndex") == 0
+
+    screen.controls.right()
+    assert screen.probe("manualActionIndex") == 1
+    screen.controls.left()
+    assert screen.probe("manualActionIndex") == 0
+    screen.controls.right()
+    assert screen.probe("manualActionIndex") == 1
     screen.controls.push()
     screen.wait_for_route("profileHome")
 

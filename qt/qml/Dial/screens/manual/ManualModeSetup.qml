@@ -58,7 +58,7 @@ Item {
     Component.onCompleted: {
         syncPurge()
         checkIdle()
-        ManualMode.loadSetupProfile(!ManualMode.setupLoaded)
+        ManualMode.loadSetupProfile(true)
     }
     Component.onDestruction: _alive = false
 

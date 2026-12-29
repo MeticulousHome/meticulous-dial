@@ -130,6 +130,28 @@ QtObject {
         equal(M.nextTemperature(90, "left"), 89.5, "90 left")
         equal(M.nextTemperature(M.MANUAL_TEMPERATURE_MAX, "right"), M.MANUAL_TEMPERATURE_MAX, "max temperature")
         equal(M.nextTemperature(0, "left"), 0, "min temperature")
+
+        // V2 continuous weight stop stepping (nextWeightWithOff) and per-stage limits
+        equal(M.nextWeightWithOff(M.MANUAL_WEIGHT_DISABLED, "right"), M.MANUAL_WEIGHT_MIN_ENABLED, "off -> 10g")
+        equal(M.nextWeightWithOff(M.MANUAL_WEIGHT_DISABLED, "left"), M.MANUAL_WEIGHT_DISABLED, "off -> off")
+        equal(M.nextWeightWithOff(10, "left"), M.MANUAL_WEIGHT_DISABLED, "10g -> off")
+        equal(M.nextWeightWithOff(10.5, "left"), 10, "10.5g -> 10g")
+        equal(M.nextMaxPressure(9, "right"), 9.5, "max pressure right")
+        equal(M.nextMaxFlow(10, "right"), 10.5, "max flow right")
+        equal(M.maxPressureOf(profile), M.MANUAL_PRESSURE_LIMIT_DEFAULT, "default max pressure")
+        equal(M.maxFlowOf(profile), M.MANUAL_FLOW_LIMIT_DEFAULT, "default max flow")
+        equal(M.liveMaxPressureOf(profile), M.MANUAL_LEGACY_CONTROLLER_MAX, "legacy live max pressure")
+        equal(M.liveMaxFlowOf(profile), M.MANUAL_LEGACY_CONTROLLER_MAX, "legacy live max flow")
+        const v2Applied = M.applyManualSetup(profile, {
+            temperature: 91.5, finalWeight: 36, maxPressure: 8.5, maxFlow: 12, start: "flow", ensureStartTargets: true
+        })
+        equal(v2Applied.stages.map(x => x.type), ["flow", "pressure"], "v2 flow first")
+        equal(v2Applied.stages[0].limits, [{ type: "flow", value: 12 }], "v2 flow limit")
+        equal(v2Applied.stages[1].limits, [{ type: "pressure", value: 8.5 }], "v2 pressure limit")
+        equal(v2Applied.stages[0].dynamics.points, [[0, M.MANUAL_FLOW_START_DEFAULT]], "v2 flow start target")
+        equal(v2Applied.stages[1].dynamics.points, [[0, M.MANUAL_PRESSURE_START_DEFAULT]], "v2 pressure start target")
+        equal(M.formatReadyPill(90, M.MANUAL_WEIGHT_DISABLED), "90°C · Free", "pill free")
+        equal(M.formatReadyPill(91.5, 36), "91.5°C · 36g", "pill weight")
     }
 
     function run() {

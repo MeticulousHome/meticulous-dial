@@ -39,6 +39,8 @@ QtObject {
     property string pendingEditorKey: ""
 
     property bool _loadingSetup: false
+    property int _pendingSaves: 0
+    property int _editEpoch: 0
 
     // The quick settings and Brew Complete remember which manual brew was saved, by its brew time.
     property real savedManualBrewTime: -1
@@ -55,9 +57,11 @@ QtObject {
     }
 
     function loadSetupProfile(force) {
+        if (_pendingSaves > 0) return Promise.resolve(setupProfile)
         if (setupLoaded && setupProfile && !force) return Promise.resolve(setupProfile)
         if (_loadingSetup && !force) return Promise.resolve(setupProfile)
         _loadingSetup = true
+        const epoch = _editEpoch
         return Api.getProfile(ManualSetup.MANUAL_MODE_PROFILE_ID).then(data => {
             return data && typeof data === "object" && !("error" in data) ? data : ManualSetup.defaultManualProfile()
         }, error => {
@@ -65,6 +69,7 @@ QtObject {
             return ManualSetup.defaultManualProfile()
         }).then(loaded => {
             manual._loadingSetup = false
+            if (manual._pendingSaves > 0 || manual._editEpoch !== epoch) return manual.setupProfile
             return manual._hydrateFromProfile(loaded)
         })
     }
@@ -96,7 +101,13 @@ QtObject {
         const applied = buildAppliedSetupProfile()
         setupProfile = applied
         setupLoaded = true
-        return Api.saveProfile(applied).catch(error => {
+        _editEpoch += 1
+        _pendingSaves += 1
+        return Api.saveProfile(applied).then(res => {
+            manual._pendingSaves = Math.max(0, manual._pendingSaves - 1)
+            return res
+        }, error => {
+            manual._pendingSaves = Math.max(0, manual._pendingSaves - 1)
             console.error("Could not save manual setup:", error && error.message ? error.message : error)
             return undefined
         })
