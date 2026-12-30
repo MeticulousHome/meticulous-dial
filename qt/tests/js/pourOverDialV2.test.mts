@@ -208,6 +208,10 @@ test("all Refined Approach A Pour Over V2 QML files enforce the 18px minimum typ
   );
   assert.ok(glyphSrc.includes("#D8A148"), "glyph must render light-roast honey-gold coffee");
   assert.ok(!/a78bfa|8b5cf6|c084fc/i.test(glyphSrc), "glyph must never use purple accents");
+  assert.ok(
+    !/\bCanvas\s*\{/.test(glyphSrc),
+    "PourOverGlyph must use scene-graph PlotLine/Rectangle primitives instead of Canvas (prevents Qt 6.4 eglfs_kms SIGSEGV)",
+  );
 });
 
 test("480x480 circular safe-chord math and 5-second countdown takeover stay inside the round bezel", () => {
@@ -249,6 +253,28 @@ test("480x480 circular safe-chord math and 5-second countdown takeover stay insi
   assert.equal(due.dueNow, true);
   assert.equal(due.secondsLeft, 0);
   assert.equal(due.fraction, 1);
+
+  // Regression: against an older backend whose 3g stop tolerance left activeTarget on Pour 4
+  // after Pour 4 landed at 244.8g / 250g, do not trap the Dial in flashing "POUR 4 NOW".
+  const completedWithinTolerance = prePourCountdownState({
+    stage: "waiting",
+    elapsedMs: 110000,
+    weightG: 244.8,
+    pours: [{ number: 1 }, { number: 2 }, { number: 3 }, { number: 4 }],
+    activeTarget: { number: 4, startTimeMs: 90000, stopWeightG: 250, waterG: 60 },
+  });
+  assert.equal(completedWithinTolerance.active, false);
+
+  // Genuine split pour (far below stopWeightG - tolerance) still shows POUR NOW if overdue.
+  const genuineSplit = prePourCountdownState({
+    stage: "waiting",
+    elapsedMs: 110000,
+    weightG: 205,
+    pours: [{ number: 1 }, { number: 2 }, { number: 3 }, { number: 4 }],
+    activeTarget: { number: 4, startTimeMs: 90000, stopWeightG: 250, waterG: 60 },
+  });
+  assert.equal(genuineSplit.active, true);
+  assert.equal(genuineSplit.dueNow, true);
 
   // Guard against un-constrained wide top titles sneaking back onto PourOverV2Screen or FreePourHistoryScreen
   const v2Src = fs.readFileSync(
