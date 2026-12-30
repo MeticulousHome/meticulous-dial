@@ -1,8 +1,11 @@
 // Minimal 1-stroke OLED vector glyphs for Pour Over V2 (480x480 circular display).
 // Pure black background, warm cream (#E0DCD0) vessel strokes, light-roast honey-gold
 // (#D8A148 / #F2CB7C) coffee fill, mint (#7BEEBF) detected dripper, amber (#FDC352) lift cue.
+// Drawn strictly with scene-graph PlotLine meshes + Rectangles (never Qt Quick Canvas, whose
+// Cooperative FBO texture path can SIGSEGV on Qt 6.4 eglfs_kms and costs ~10ms/frame on CPU).
 // Zero text inside so the >= 18px Dial typography floor is always preserved.
 import QtQuick
+import Dial.Native
 
 Item {
     id: glyph
@@ -14,9 +17,26 @@ Item {
     property bool animated: true
 
     // Smooth 0..1 animation phase; only ticks when visible and animated.
+    // Drives pure GPU transform offsets (zero vertex re-uploads or CPU repaints per frame).
     property real phase: 0
 
     readonly property bool _animActive: visible && animated && (mode === "setup" || mode === "lift_brewer" || mode === "place_full_cup")
+    readonly property bool _showDripper: mode === "setup" || mode === "detected" || mode === "lift_brewer"
+    readonly property bool _withCoffee: mode === "lift_brewer" || mode === "place_full_cup" || mode === "yield_cup"
+    readonly property real _scaleY: height - 4
+    readonly property real _vesselBottom: _scaleY - 3
+    readonly property real _vesselTop: _vesselBottom - 20
+    readonly property real _vesselOffsetY: mode === "place_full_cup" ? -((1 - phase) * 7) : 0
+    readonly property real _dripperSeatY: mode === "setup"
+        ? (_vesselTop - 2 - (1 - phase) * 5)
+        : mode === "lift_brewer"
+            ? (_vesselTop - (2 + phase * 6))
+            : (_vesselTop - 1)
+    readonly property color _dripperColor: mode === "detected"
+        ? "#7BEEBF"
+        : mode === "lift_brewer"
+            ? "#FDC352"
+            : "#E0DCD0"
 
     SequentialAnimation on phase {
         running: glyph._animActive
@@ -25,168 +45,181 @@ Item {
         NumberAnimation { from: 1; to: 0; duration: 1150; easing.type: Easing.InOutSine }
     }
 
-    onPhaseChanged: canvas.requestPaint()
-    onModeChanged: {
-        phase = 0
-        canvas.requestPaint()
+    onModeChanged: phase = 0
+
+    // Scale platter line
+    Rectangle {
+        x: Math.round(glyph.width / 2 - 32)
+        y: Math.round(glyph._scaleY - 1)
+        width: 64
+        height: 2
+        radius: 1
+        color: "#5D5D5D"
     }
-    onVisibleChanged: {
-        if (visible) canvas.requestPaint()
-    }
 
-    Canvas {
-        id: canvas
-        anchors.fill: parent
-        renderStrategy: Canvas.Cooperative
+    // Carafe / cup vessel (y-translated cleanly during place_full_cup)
+    Item {
+        id: vesselGroup
+        x: Math.round(glyph.width / 2 - 48)
+        y: Math.round(glyph._vesselTop + glyph._vesselOffsetY)
+        width: 96
+        height: 22
 
-        onPaint: {
-            const ctx = getContext("2d")
-            ctx.reset()
-            ctx.lineCap = "round"
-            ctx.lineJoin = "round"
-
-            const w = width
-            const h = height
-            const cx = w / 2
-            const scaleY = h - 4
-
-            // Palette: Meticulous warm cream, honey-gold light-roast coffee, mint detect, amber lift.
-            const CREAM = "#E0DCD0"
-            const SCALE_LINE = "#5D5D5D"
-            const COFFEE_FILL = "#D8A148"
-            const COFFEE_TOP = "#F2CB7C"
-            const MINT = "#7BEEBF"
-            const AMBER = "#FDC352"
-
-            function drawScalePlatter() {
-                ctx.strokeStyle = SCALE_LINE
-                ctx.lineWidth = 2
-                ctx.beginPath()
-                ctx.moveTo(cx - 32, scaleY)
-                ctx.lineTo(cx + 32, scaleY)
-                ctx.stroke()
-            }
-
-            function drawVessel(bottomY, withCoffee) {
-                const vesselH = 20
-                const topY = bottomY - vesselH
-                const rimHalfW = 14
-                const baseHalfW = 18
-
-                if (withCoffee) {
-                    const liqTopY = topY + 6
-                    const liqHalfW = rimHalfW + (baseHalfW - rimHalfW) * (6 / vesselH) - 1.5
-                    ctx.fillStyle = COFFEE_FILL
-                    ctx.beginPath()
-                    ctx.moveTo(cx - liqHalfW, liqTopY)
-                    ctx.lineTo(cx + liqHalfW, liqTopY)
-                    ctx.lineTo(cx + baseHalfW - 2, bottomY - 2)
-                    ctx.lineTo(cx - baseHalfW + 2, bottomY - 2)
-                    ctx.closePath()
-                    ctx.fill()
-
-                    // Warm honey-gold liquid meniscus highlight
-                    ctx.strokeStyle = COFFEE_TOP
-                    ctx.lineWidth = 1.6
-                    ctx.beginPath()
-                    ctx.moveTo(cx - liqHalfW + 1, liqTopY)
-                    ctx.lineTo(cx + liqHalfW - 1, liqTopY)
-                    ctx.stroke()
-                }
-
-                // Vessel silhouette (1-stroke rounded carafe/cup)
-                ctx.strokeStyle = CREAM
-                ctx.lineWidth = 2
-                ctx.beginPath()
-                ctx.moveTo(cx - rimHalfW, topY)
-                ctx.lineTo(cx - baseHalfW, bottomY - 3)
-                ctx.quadraticCurveTo(cx - baseHalfW, bottomY, cx - baseHalfW + 3, bottomY)
-                ctx.lineTo(cx + baseHalfW - 3, bottomY)
-                ctx.quadraticCurveTo(cx + baseHalfW, bottomY, cx + baseHalfW, bottomY - 3)
-                ctx.lineTo(cx + rimHalfW, topY)
-                ctx.stroke()
-
-                // Rim lip
-                ctx.beginPath()
-                ctx.moveTo(cx - rimHalfW - 2, topY)
-                ctx.lineTo(cx + rimHalfW + 2, topY)
-                ctx.stroke()
-
-                // Minimal handle on right side
-                ctx.beginPath()
-                ctx.moveTo(cx + rimHalfW + 2, topY + 4)
-                ctx.quadraticCurveTo(cx + baseHalfW + 8, topY + 7, cx + baseHalfW + 2, bottomY - 5)
-                ctx.stroke()
-            }
-
-            function drawDripper(seatY, strokeColor) {
-                const topY = seatY - 13
-                ctx.strokeStyle = strokeColor
-                ctx.lineWidth = 2
-                ctx.beginPath()
-                ctx.moveTo(cx - 15, topY)
-                ctx.lineTo(cx - 5, seatY)
-                ctx.lineTo(cx + 5, seatY)
-                ctx.lineTo(cx + 15, topY)
-                ctx.closePath()
-                ctx.stroke()
-
-                // Dripper base ring
-                ctx.beginPath()
-                ctx.moveTo(cx - 12, seatY)
-                ctx.lineTo(cx + 12, seatY)
-                ctx.stroke()
-            }
-
-            function drawChevron(x, y, up, color) {
-                const dir = up ? 1 : -1
-                ctx.strokeStyle = color
-                ctx.lineWidth = 2
-                ctx.beginPath()
-                ctx.moveTo(x - 4, y + 3 * dir)
-                ctx.lineTo(x, y - 1 * dir)
-                ctx.lineTo(x + 4, y + 3 * dir)
-                ctx.stroke()
-            }
-
-            drawScalePlatter()
-
-            if (glyph.mode === "setup") {
-                const vesselBottom = scaleY - 3
-                const vesselTop = vesselBottom - 20
-                const dropOffset = (1 - glyph.phase) * 5
-                drawVessel(vesselBottom, false)
-                drawDripper(vesselTop - 2 - dropOffset, CREAM)
-            } else if (glyph.mode === "detected") {
-                const vesselBottom = scaleY - 3
-                const vesselTop = vesselBottom - 20
-                drawVessel(vesselBottom, false)
-                drawDripper(vesselTop - 1, MINT)
-                // Crisp mint checkmark to right of dripper
-                ctx.strokeStyle = MINT
-                ctx.lineWidth = 2.2
-                ctx.beginPath()
-                ctx.moveTo(cx + 21, vesselTop - 8)
-                ctx.lineTo(cx + 25, vesselTop - 4)
-                ctx.lineTo(cx + 32, vesselTop - 12)
-                ctx.stroke()
-            } else if (glyph.mode === "lift_brewer") {
-                const vesselBottom = scaleY - 3
-                const vesselTop = vesselBottom - 20
-                const liftOffset = 2 + glyph.phase * 6
-                drawVessel(vesselBottom, true)
-                drawDripper(vesselTop - liftOffset, AMBER)
-                drawChevron(cx + 25, vesselTop - liftOffset - 4, true, AMBER)
-            } else if (glyph.mode === "place_full_cup") {
-                const hoverOffset = (1 - glyph.phase) * 7
-                const vesselBottom = scaleY - 3 - hoverOffset
-                drawVessel(vesselBottom, true)
-                drawChevron(cx + 26, scaleY - 17 + glyph.phase * 4, false, COFFEE_TOP)
-            } else {
-                // "yield_cup"
-                const vesselBottom = scaleY - 3
-                drawVessel(vesselBottom, true)
-            }
+        // Honey-gold coffee fill trapezoid (#D8A148) + warm meniscus highlight (#F2CB7C)
+        PlotLine {
+            visible: glyph._withCoffee
+            anchors.fill: parent
+            xMin: 0; xMax: 96
+            yMin: 0; yMax: 22
+            color: "#D8A148"
+            fillColor: "#D8A148"
+            lineWidth: 1.5
+            points: [
+                { x: 32, y: 2 },
+                { x: 34.5, y: 14 },
+                { x: 61.5, y: 14 },
+                { x: 64, y: 2 }
+            ]
         }
+
+        Rectangle {
+            visible: glyph._withCoffee
+            x: 34
+            y: 7
+            width: 28
+            height: 2
+            radius: 1
+            color: "#F2CB7C"
+        }
+
+        // Vessel silhouette (1-stroke rounded carafe/cup)
+        PlotLine {
+            anchors.fill: parent
+            xMin: 0; xMax: 96
+            yMin: 0; yMax: 22
+            color: "#E0DCD0"
+            lineWidth: 2
+            points: [
+                { x: 34, y: 21 },
+                { x: 30, y: 4 },
+                { x: 32, y: 1.5 },
+                { x: 64, y: 1.5 },
+                { x: 66, y: 4 },
+                { x: 62, y: 21 }
+            ]
+        }
+
+        // Vessel rim lip
+        Rectangle {
+            x: 32
+            y: 0
+            width: 32
+            height: 2
+            radius: 1
+            color: "#E0DCD0"
+        }
+
+        // Minimal handle on right side
+        PlotLine {
+            anchors.fill: parent
+            xMin: 0; xMax: 96
+            yMin: 0; yMax: 22
+            color: "#E0DCD0"
+            lineWidth: 2
+            points: [
+                { x: 64, y: 17 },
+                { x: 69, y: 14.5 },
+                { x: 69.5, y: 10 },
+                { x: 66, y: 6 }
+            ]
+        }
+    }
+
+    // Dripper cone + base ring (y-translated cleanly during setup / lift_brewer)
+    Item {
+        id: dripperGroup
+        visible: glyph._showDripper
+        x: Math.round(glyph.width / 2 - 48)
+        y: Math.round(glyph._dripperSeatY - 14)
+        width: 96
+        height: 16
+
+        PlotLine {
+            anchors.fill: parent
+            xMin: 0; xMax: 96
+            yMin: 0; yMax: 16
+            color: glyph._dripperColor
+            lineWidth: 2
+            points: [
+                { x: 33, y: 15 },
+                { x: 43, y: 2 },
+                { x: 53, y: 2 },
+                { x: 63, y: 15 },
+                { x: 33, y: 15 }
+            ]
+        }
+
+        Rectangle {
+            x: 36
+            y: 13
+            width: 24
+            height: 2
+            radius: 1
+            color: glyph._dripperColor
+        }
+    }
+
+    // Mint checkmark when brewer is auto-detected
+    PlotLine {
+        visible: glyph.mode === "detected"
+        x: Math.round(glyph.width / 2 - 48)
+        y: Math.round(glyph._vesselTop - 16)
+        width: 96
+        height: 16
+        xMin: 0; xMax: 96
+        yMin: 0; yMax: 16
+        color: "#7BEEBF"
+        lineWidth: 2.2
+        points: [
+            { x: 69, y: 8 },
+            { x: 73, y: 4 },
+            { x: 80, y: 12 }
+        ]
+    }
+
+    // Upward lift chevron for lift_brewer
+    PlotLine {
+        visible: glyph.mode === "lift_brewer"
+        x: Math.round(glyph.width / 2 - 48)
+        y: Math.round(glyph._dripperSeatY - 12)
+        width: 96
+        height: 12
+        xMin: 0; xMax: 96
+        yMin: 0; yMax: 12
+        color: "#FDC352"
+        lineWidth: 2
+        points: [
+            { x: 69, y: 4 },
+            { x: 73, y: 8 },
+            { x: 77, y: 4 }
+        ]
+    }
+
+    // Downward placement chevron for place_full_cup
+    PlotLine {
+        visible: glyph.mode === "place_full_cup"
+        x: Math.round(glyph.width / 2 - 48)
+        y: Math.round(glyph._scaleY - 22 + glyph.phase * 4)
+        width: 96
+        height: 12
+        xMin: 0; xMax: 96
+        yMin: 0; yMax: 12
+        color: "#F2CB7C"
+        lineWidth: 2
+        points: [
+            { x: 70, y: 8 },
+            { x: 74, y: 4 },
+            { x: 78, y: 8 }
+        ]
     }
 }

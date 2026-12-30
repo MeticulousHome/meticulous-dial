@@ -242,6 +242,18 @@ function prePourCountdownState(session) {
     if (!session || typeof session !== "object") return inactive
     if (String(session.stage || "") !== "waiting") return inactive
     if (!session.activeTarget) return inactive
+    // Compatibility guard with older backends whose fixed 3g stop tolerance could leave
+    // activeTarget pointing at an already-completed pour (e.g. 244.8g / 250g): do not trap
+    // the Dial on flashing "POUR N NOW" once that pour has already landed within tolerance.
+    const pours = Array.isArray(session.pours) ? session.pours : []
+    const targetNum = Number(session.activeTarget.number) || 0
+    const stopG = Number(session.activeTarget.stopWeightG) || 0
+    const pourWaterG = Number(session.activeTarget.waterG) || 0
+    const weightG = Math.max(0, Number(session.weightG) || 0)
+    const toleranceG = clamp(pourWaterG * 0.15, 3, 12)
+    if (targetNum > 0 && pours.length >= targetNum && stopG > 0 && weightG >= stopG - toleranceG) {
+        return inactive
+    }
     const startMs = Number(session.activeTarget.startTimeMs)
     const elapsedMs = Number(session.elapsedMs || 0)
     if (!Number.isFinite(startMs)) return inactive
